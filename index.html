@@ -19,7 +19,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Titillium+Web:wght@400;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
-    <link rel="icon" type="image/png" href="rusty_bot.png">
+    <link rel="icon" type="image/png" href="rusty_bot_christmas_icon.png">
     <style>
         :root {
             --bg: #0d0d0d;
@@ -143,6 +143,7 @@
 
         .hero-logo {
             max-width: 140px;
+            height: auto;
             margin-bottom: 18px;
         }
 
@@ -158,12 +159,6 @@
             font-size: 1.1rem;
             color: var(--dim);
             margin-top: 4px;
-        }
-
-        .hero .partner-badge {
-            display: block;
-            margin: 20px auto 0;
-            max-width: 180px;
         }
 
         .giveaway-live-banner {
@@ -740,7 +735,7 @@
         @media (max-width: 768px) {
             .feat-grid .feat { flex: 0 1 45%; }
             .hero h1 { font-size: 2.2rem; }
-            .hero-logo { max-width: 110px; }
+            .hero-logo { max-width: 110px; height: auto; }
             .promo-card { flex-basis: 100%; padding: 16px 18px 18px; }
             .promo-card + .promo-card { border-left: none; }
             .promo-btn { width: 100%; max-width: 280px; justify-content: center; }
@@ -752,6 +747,7 @@
             .feat-grid .feat { flex: 0 1 100%; }
         }
     </style>
+    <link rel="stylesheet" href="christmas.css">
   <meta name="description" content="RustyBot is a free suite of EVE Online tools - market browser, item appraisal, PI visualizer, blueprint calculator, ship tree and browser games - plus a Discord bot and Twitch/Kick giveaway clients for streamers.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="RustyBot">
@@ -821,10 +817,9 @@
 
     <div class="hero-wrap">
         <header class="hero">
-            <img src="rusty_bot.png" alt="Rusty Bot Logo" class="hero-logo">
-            <h1>Welcome to <span>Rusty Bot</span></h1>
+            <img src="rusty_bot_christmas.png" alt="Rusty Bot Christmas logo" class="hero-logo" width="400" height="485">
+            <h1 data-text="Welcome to Rusty Bot" aria-label="Welcome to Rusty Bot">Welcome to <span>Rusty Bot</span></h1>
             <p>Your suite of powerful EVE Online tools for streaming and Discord.</p>
-            <img class="partner-badge" src="PartnerBadge2.png" alt="EVE Online Partner badge">
             <a id="giveaway-live-banner" href="website-giveaway" class="giveaway-live-banner" aria-label="Giveaway now live - enter the website giveaway">
                 <span class="live-dot" aria-hidden="true"></span>
                 <i class="fa-solid fa-gift" aria-hidden="true"></i>
@@ -1155,6 +1150,14 @@
 
     <a href="#" class="back-top" id="backTop" title="Back to top"><i class="fa-solid fa-arrow-up"></i></a>
 
+    <div id="snow-score" role="status" aria-live="polite" aria-atomic="true" aria-label="Snowflakes caught: 0. Click falling snowflakes to collect them.">
+        <i class="fa-solid fa-snowflake" aria-hidden="true"></i>
+        <span class="snow-score-label" id="snow-score-label">Click snowflakes</span>
+        <span id="snow-score-value">0</span>
+    </div>
+
+    <canvas id="xmas-snow" aria-hidden="true"></canvas>
+
     <script>
         const backBtn = document.getElementById('backTop');
         window.addEventListener('scroll', () => {
@@ -1187,5 +1190,6 @@
             });
         })();
     </script>
+    <script src="christmas.js"></script>
 </body>
 </html>

@@ -1,0 +1,349 @@
+/* ==========================================================================
+   RustyBot Christmas 2026
+   Seasonal homepage decoration. Remove this file (and its index.html links)
+   to take the site back to its normal look.
+   ========================================================================== */
+
+/* --- Snow caps on "Welcome to Rusty Bot" ---------------------------------- */
+
+.hero h1 {
+    position: relative;
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+    line-height: 1.15;
+
+    /*
+     * Layered mask: a soft band across the top of the lettering plus a row of
+     * blobs that breaks the snowline up so it looks like settled snow rather
+     * than a straight highlight.
+     */
+    --snow-cap:
+        radial-gradient(ellipse 0.19em 0.10em at 4% 32%, #000 99%, transparent 100%),
+        radial-gradient(ellipse 0.14em 0.09em at 10% 29%, #000 99%, transparent 100%),
+        radial-gradient(ellipse 0.18em 0.11em at 17% 33%, #000 99%, transparent 100%),
+        radial-gradient(ellipse 0.15em 0.09em at 23% 30%, #000 99%, transparent 100%),
+        radial-gradient(ellipse 0.20em 0.10em at 30% 32%, #000 99%, transparent 100%),
+        radial-gradient(ellipse 0.14em 0.10em at 36% 29%, #000 99%, transparent 100%),
+        radial-gradient(ellipse 0.18em 0.11em at 43% 33%, #000 99%, transparent 100%),
+        radial-gradient(ellipse 0.16em 0.09em at 49% 30%, #000 99%, transparent 100%),
+        radial-gradient(ellipse 0.20em 0.10em at 56% 32%, #000 99%, transparent 100%),
+        radial-gradient(ellipse 0.14em 0.10em at 62% 29%, #000 99%, transparent 100%),
+        radial-gradient(ellipse 0.18em 0.11em at 69% 33%, #000 99%, transparent 100%),
+        radial-gradient(ellipse 0.15em 0.09em at 75% 30%, #000 99%, transparent 100%),
+        radial-gradient(ellipse 0.20em 0.10em at 82% 32%, #000 99%, transparent 100%),
+        radial-gradient(ellipse 0.14em 0.10em at 88% 29%, #000 99%, transparent 100%),
+        radial-gradient(ellipse 0.18em 0.11em at 95% 33%, #000 99%, transparent 100%),
+        linear-gradient(to bottom, #000 0%, #000 27%, transparent 36%);
+}
+
+.hero h1::after {
+    content: attr(data-text);
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    color: #fff;
+    pointer-events: none;
+    user-select: none;
+    -webkit-mask-image: var(--snow-cap);
+    mask-image: var(--snow-cap);
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-size: 100% 100%;
+    mask-size: 100% 100%;
+    filter: drop-shadow(0 1px 1px rgba(188, 218, 255, 0.45));
+}
+
+/* --- Christmas lights on the section divider lines ------------------------ */
+
+.section-header .line.xmas-line {
+    position: relative;
+    height: 18px;
+    flex: 1;
+    background: none;
+    overflow: visible;
+}
+
+.xmas-line::before {
+    content: "";
+    position: absolute;
+    top: 4px;
+    left: 0;
+    right: 0;
+    height: 2px;
+    border-radius: 2px;
+    background: linear-gradient(to bottom, #38342a 0%, #1c1a16 100%);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04);
+    pointer-events: none;
+}
+
+.xmas-line .xmas-bulb {
+    position: absolute;
+    top: 5px;
+    width: 7px;
+    height: 12px;
+    margin-left: -3.5px;
+    border-radius: 48% 48% 56% 56%;
+    background:
+        radial-gradient(ellipse at 35% 24%, rgba(255, 255, 255, 0.75) 0%, rgba(255, 255, 255, 0) 42%),
+        var(--bulb-color, #ff4b4b);
+    box-shadow:
+        0 0 4px var(--bulb-color, #ff4b4b),
+        0 0 10px var(--bulb-color, #ff4b4b);
+    animation: xmas-twinkle 2.8s ease-in-out infinite;
+    animation-delay: var(--bulb-delay, 0s);
+    pointer-events: none;
+    z-index: 1;
+}
+
+.xmas-line .xmas-bulb::before {
+    content: "";
+    position: absolute;
+    top: -2px;
+    left: 50%;
+    width: 4px;
+    height: 3px;
+    border-radius: 1px;
+    background: #4a463c;
+    transform: translateX(-50%);
+}
+
+@keyframes xmas-twinkle {
+    0%, 100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.45;
+    }
+}
+
+/* --- Snow overlay ---------------------------------------------------------- */
+
+#xmas-snow {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+    pointer-events: none;
+}
+
+/*
+ * Keep the page content above the snow so flakes never cover cards, text or
+ * clickable controls. The snow still shows over the transparent page gaps.
+ */
+.hero,
+.container {
+    position: relative;
+    z-index: 1;
+}
+
+/* Leave room for the fixed snow bank so it never buries footer text. */
+footer {
+    padding-bottom: 80px;
+}
+
+/* --- Snow on the boxes ----------------------------------------------------- */
+
+.card-grid .card,
+.feat-grid .feat,
+.support-card {
+    position: relative;
+    z-index: 0;
+}
+
+.card-grid .card::after,
+.feat-grid .feat::after,
+.support-card::after {
+    content: "";
+    position: absolute;
+    left: 3px;
+    right: 3px;
+    bottom: 0;
+    z-index: 4;
+    height: 2px;
+    border-radius: 0 0 2px 2px;
+    background: rgba(255, 255, 255, 0.78);
+    box-shadow: 0 1px 2px rgba(150, 205, 255, 0.25);
+    pointer-events: none;
+}
+
+.xmas-icicle-layer {
+    position: absolute;
+    left: 3px;
+    right: 3px;
+    bottom: 0;
+    z-index: 3;
+    height: 1px;
+    overflow: visible;
+    pointer-events: none;
+}
+
+.xmas-icicle {
+    position: absolute;
+    top: 0;
+    left: var(--icicle-left, 50%);
+    width: var(--icicle-width, 5px);
+    height: var(--icicle-length, 14px);
+    background: linear-gradient(to bottom, #ffffff 0%, #ecf8ff 45%, #cfe9ff 100%);
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+    transform-origin: 50% 0;
+    opacity: 0;
+    animation: xmas-icicle-life var(--icicle-duration, 12s) linear var(--icicle-delay, 0s) infinite;
+    pointer-events: none;
+}
+
+@keyframes xmas-icicle-life {
+    0% {
+        transform: translate3d(0, 0, 0) scaleY(0);
+        opacity: 0;
+    }
+    2% {
+        opacity: 1;
+    }
+    55% {
+        transform: translate3d(0, 0, 0) scaleY(1);
+        opacity: 1;
+    }
+    66% {
+        transform: translate3d(0, 0, 0) scaleY(1);
+        opacity: 1;
+    }
+    78% {
+        transform: translate3d(var(--icicle-drift, 5px), 30px, 0) rotate(var(--icicle-spin, 8deg)) scaleY(1);
+        opacity: 0.85;
+        animation-timing-function: ease-in;
+    }
+    86% {
+        transform: translate3d(var(--icicle-drift, 5px), 40px, 0) rotate(var(--icicle-spin, 8deg)) scaleY(1);
+        opacity: 0;
+    }
+    100% {
+        transform: translate3d(var(--icicle-drift, 5px), 40px, 0) rotate(var(--icicle-spin, 8deg)) scaleY(1);
+        opacity: 0;
+    }
+}
+
+/* --- Reduced motion -------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+    .xmas-line .xmas-bulb {
+        animation: none;
+        opacity: 1;
+    }
+
+    .hero h1::after {
+        filter: none;
+    }
+}
+
+/* --- Small screens --------------------------------------------------------- */
+
+@media (max-width: 768px) {
+    .hero h1 {
+        font-size: 2rem;
+    }
+
+    .section-header .line.xmas-line {
+        height: 16px;
+    }
+
+    .xmas-line .xmas-bulb {
+        width: 6px;
+        height: 10px;
+        margin-left: -3px;
+    }
+}
+
+@media (max-width: 360px) {
+    .hero h1 {
+        font-size: 1.7rem;
+    }
+}
+
+/* --- Snowflake counter ----------------------------------------------------- */
+
+#snow-score {
+    position: fixed;
+    left: 24px;
+    bottom: 62px;
+    z-index: 101;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 14px;
+    background: rgba(13, 13, 13, 0.84);
+    border: 1px solid var(--score-border, rgba(207, 216, 227, 0.32));
+    border-radius: 999px;
+    box-shadow: 0 0 14px var(--score-glow, rgba(207, 216, 227, 0.1));
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: var(--score-color, #cfd8e3);
+    font-family: 'Titillium Web', sans-serif;
+    font-size: 0.74rem;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    pointer-events: none;
+    user-select: none;
+    transition: color 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
+}
+
+#snow-score i {
+    font-size: 0.95rem;
+}
+
+#snow-score .snow-score-label {
+    opacity: 0.72;
+}
+
+#snow-score-value {
+    min-width: 1.1em;
+    font-size: 0.95rem;
+    letter-spacing: 0.4px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+#snow-score.score-pop {
+    animation: snow-score-pop 0.24s ease-out;
+}
+
+@keyframes snow-score-pop {
+    0% { transform: scale(1); }
+    45% { transform: scale(1.12); }
+    100% { transform: scale(1); }
+}
+
+@media (max-width: 500px) {
+    #snow-score {
+        left: 14px;
+        bottom: 58px;
+        gap: 6px;
+        padding: 6px 11px;
+        font-size: 0.7rem;
+    }
+
+    #snow-score .snow-score-label {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #snow-score {
+        display: none;
+    }
+
+    #snow-score.score-pop {
+        animation: none;
+    }
+
+    .xmas-icicle {
+        animation: none;
+        opacity: 0.8;
+        transform: none;
+    }
+}
