@@ -75,8 +75,12 @@
     var canvas = document.getElementById('xmas-snow');
     if (!canvas) return;
 
+    var bankCanvas = document.getElementById('xmas-snow-bank');
+    if (!bankCanvas) return;
+
     var ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    var bankCtx = bankCanvas.getContext('2d');
+    if (!ctx || !bankCtx) return;
 
     var motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     var COLUMN = 6;
@@ -221,6 +225,12 @@
         canvas.style.width = width + 'px';
         canvas.style.height = height + 'px';
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        bankCanvas.width = canvas.width;
+        bankCanvas.height = canvas.height;
+        bankCanvas.style.width = width + 'px';
+        bankCanvas.style.height = height + 'px';
+        bankCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
         var columns = Math.ceil(width / COLUMN) + 1;
         var nextPile = new Array(columns).fill(0);
@@ -580,61 +590,64 @@
         ctx.globalAlpha = 1;
     }
 
-    function drawSpray() {
+    function drawSpray(context) {
         if (!spray.length) return;
 
-        ctx.fillStyle = 'rgb(224, 242, 255)';
+        context.fillStyle = 'rgb(224, 242, 255)';
         for (var i = 0; i < spray.length; i++) {
             var particle = spray[i];
-            ctx.globalAlpha = particle.alpha * (particle.life / particle.maxLife);
-            ctx.beginPath();
-            ctx.arc(particle.x, particle.y, particle.size, 0, TWO_PI);
-            ctx.fill();
+            context.globalAlpha = particle.alpha * (particle.life / particle.maxLife);
+            context.beginPath();
+            context.arc(particle.x, particle.y, particle.size, 0, TWO_PI);
+            context.fill();
         }
-        ctx.globalAlpha = 1;
+        context.globalAlpha = 1;
     }
 
-    function drawPile() {
+    function drawPile(context) {
         var tallest = 0;
         for (var i = 0; i < pile.length; i++) {
             if (pile[i] > tallest) tallest = pile[i];
         }
         if (tallest * pileScale < 0.4) return;
 
-        ctx.beginPath();
-        ctx.moveTo(0, height);
+        context.beginPath();
+        context.moveTo(0, height);
 
         var previousX = 0;
         var previousY = height - pileHeightAt(0);
-        ctx.lineTo(previousX, previousY);
+        context.lineTo(previousX, previousY);
 
         for (var c = 1; c < pile.length; c++) {
             var x = c * COLUMN;
             var y = height - pileHeightAt(c);
             var midX = (previousX + x) / 2;
             var midY = (previousY + y) / 2;
-            ctx.quadraticCurveTo(previousX, previousY, midX, midY);
+            context.quadraticCurveTo(previousX, previousY, midX, midY);
             previousX = x;
             previousY = y;
         }
 
-        ctx.lineTo(width, previousY);
-        ctx.lineTo(width, height);
-        ctx.closePath();
+        context.lineTo(width, previousY);
+        context.lineTo(width, height);
+        context.closePath();
 
-        var gradient = ctx.createLinearGradient(0, height - MAX_PILE, 0, height);
+        var gradient = context.createLinearGradient(0, height - MAX_PILE, 0, height);
         gradient.addColorStop(0, 'rgba(255, 255, 255, 0.9)');
         gradient.addColorStop(1, 'rgba(246, 251, 255, 0.98)');
-        ctx.fillStyle = gradient;
-        ctx.fill();
+        context.fillStyle = gradient;
+        context.fill();
     }
 
     function render() {
         rebuildSmoothedPile();
+
         ctx.clearRect(0, 0, width, height);
         drawFlakes();
-        drawSpray();
-        drawPile();
+
+        bankCtx.clearRect(0, 0, width, height);
+        drawSpray(bankCtx);
+        drawPile(bankCtx);
     }
 
     function tick(now) {
@@ -675,6 +688,7 @@
             spray.length = 0;
             sprayAccumulator = 0;
             ctx.clearRect(0, 0, width, height);
+            bankCtx.clearRect(0, 0, width, height);
         } else {
             startSnow();
         }
