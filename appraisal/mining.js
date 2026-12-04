@@ -155,7 +155,13 @@
         }
 
         const refined = {};
-        for (const basis of bases) refined[basis] = mineralValue[basis] + leftover[basis];
+        const difference = {};
+        for (const basis of bases) {
+            refined[basis] = mineralValue[basis] + leftover[basis];
+            difference[basis] = refined[basis] - raw[basis];
+        }
+
+        const comparison = { raw, leftover, mineralValue, refined, difference, missingOre, missingMineral };
 
         const signed = value => {
             const cls = value >= 0 ? 'compare-positive' : 'compare-negative';
@@ -190,21 +196,23 @@
             if (missingMineral.buy) parts.push(`${missingMineral.buy} mineral type${missingMineral.buy === 1 ? '' : 's'}`);
             headline.textContent = `Comparison incomplete: no buy price for ${parts.join(' and ')}.`;
             headline.className = 'mining-compare-headline mining-compare-warning';
-            return;
+            return comparison;
         }
 
-        const difference = refined.buy - raw.buy;
+        const buyDifference = difference.buy;
         const refineLabel = result.totalLeftover > 0 ? 'refining and selling leftovers' : 'refining';
-        if (difference >= 0) {
-            headline.textContent = `At buy value, ${refineLabel} is worth ${num(difference)} ISK more than selling all the ore.`;
+        if (buyDifference >= 0) {
+            headline.textContent = `At buy value, ${refineLabel} is worth ${num(buyDifference)} ISK more than selling all the ore.`;
             headline.className = 'mining-compare-headline compare-positive';
         } else {
-            headline.textContent = `At buy value, selling all the ore is worth ${num(Math.abs(difference))} ISK more than ${refineLabel}.`;
+            headline.textContent = `At buy value, selling all the ore is worth ${num(Math.abs(buyDifference))} ISK more than ${refineLabel}.`;
             headline.className = 'mining-compare-headline compare-negative';
         }
+
+        return comparison;
     }
 
-    function renderMining(result, prices, region, efficiency) {
+    function renderMining(result, prices, region, efficiency, unmatched) {
         const rows = result.minerals.map(mineral => priceRow(mineral, prices[mineral.id] || null));
         const buyTotal = rows.reduce((sum, row) => sum + (row.buyTotal || 0), 0);
         const sellTotal = rows.reduce((sum, row) => sum + (row.sellTotal || 0), 0);
@@ -279,7 +287,35 @@
             oreBody.innerHTML = '<tr><td colspan="6" class="empty-state">No ore to display.</td></tr>';
         }
 
-        renderComparison(result, prices, rows);
+        const comparison = renderComparison(result, prices, rows);
+        const breakdown = result.breakdown.map((row) => {
+            const orePrice = prices[row.ore.id] || null;
+            return {
+                ...row,
+                price: {
+                    buy: priceBasis(orePrice, 'buy'),
+                    sell: priceBasis(orePrice, 'sell'),
+                    split: priceBasis(orePrice, 'split')
+                }
+            };
+        });
+
+        window.__miningExportSnapshot = {
+            generatedIso: new Date().toISOString(),
+            region,
+            efficiency,
+            minerals: rows,
+            breakdown,
+            totals: { buy: buyTotal, sell: sellTotal, split: splitTotal },
+            counts: {
+                totalOre: result.totalOre,
+                totalRefined: result.totalRefined,
+                totalLeftover: result.totalLeftover,
+                mineralTypes: rows.length
+            },
+            comparison,
+            unmatched: Array.isArray(unmatched) ? unmatched : []
+        };
     }
 
     function showUnmatched(unmatched) {
@@ -296,10 +332,10 @@
     }
 
     function setMiningActionsEnabled(enabled) {
-        const copy = el('copyMiningBtn');
-        const share = el('shareMiningBtn');
-        if (copy) copy.disabled = !enabled;
-        if (share) share.disabled = !enabled;
+        for (const id of ['copyMiningBtn', 'shareMiningBtn', 'exportMiningXmlBtn', 'exportMiningTxtBtn']) {
+            const button = el(id);
+            if (button) button.disabled = !enabled;
+        }
     }
 
     async function runMining() {
@@ -325,6 +361,9 @@
             showMessage('No ore could be read from the pasted text.', 'error');
             return;
         }
+
+        window.__miningExportSnapshot = null;
+        setMiningActionsEnabled(false);
 
         const byId = new Map();
         const unmatched = [];
@@ -353,7 +392,6 @@
         showUnmatched(unmatched);
         setMiningProgress(true, 'Fetching ore and mineral prices...', 0);
         el('mineBtn').disabled = true;
-        setMiningActionsEnabled(false);
         lastShare = null;
         lastCopyText = '';
         appraisalCancelled = false;
@@ -386,7 +424,7 @@
             miningController = null;
         }
 
-        renderMining(result, prices, region, efficiency);
+        renderMining(result, prices, region, efficiency, unmatched);
         lastShare = {
             items: buildShareItems(result, unmatched),
             efficiency,
@@ -519,6 +557,7 @@
         el('miningCompareHeadline').textContent = '';
         el('miningCompareBody').innerHTML = '';
         setMiningActionsEnabled(false);
+        window.__miningExportSnapshot = null;
         lastShare = null;
         lastCopyText = '';
         showUnmatched([]);

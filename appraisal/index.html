@@ -24,7 +24,7 @@
     <meta name="twitter:description" content="Instant ISK appraisal and ore reprocessing calculator across Jita, Amarr, Dodixie, Hek, Rens and C-J6MT. Buyback % rates, shareable links, no login.">
     <meta name="twitter:image" content="https://www.rustybot.co.uk/og-image.jpg">
     <base href="/appraisal/">
-    <link rel="stylesheet" href="style.css?v=12">
+    <link rel="stylesheet" href="style.css?v=13">
     <link rel="icon" type="image/png" href="https://www.rustybot.co.uk/rusty_bot.png">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- Google tag (gtag.js) -->
@@ -225,6 +225,12 @@
                     <button id="shareLinkBtn" class="copy-btn" title="Copy a shareable link to this appraisal" disabled>
                         <i class="fas fa-link"></i> Share
                     </button>
+                    <button id="exportAppraisalXmlBtn" class="copy-btn" title="Download results as XML">
+                        <i class="fas fa-file-code"></i> XML
+                    </button>
+                    <button id="exportAppraisalTxtBtn" class="copy-btn" title="Download results as plain text">
+                        <i class="fas fa-file-lines"></i> TXT
+                    </button>
                 </div>
             </div>
 
@@ -373,6 +379,12 @@
                         </button>
                         <button id="shareMiningBtn" class="copy-btn" title="Copy a shareable link to this mining calculation" disabled>
                             <i class="fas fa-link"></i> Share
+                        </button>
+                        <button id="exportMiningXmlBtn" class="copy-btn" title="Download results as XML" disabled>
+                            <i class="fas fa-file-code"></i> XML
+                        </button>
+                        <button id="exportMiningTxtBtn" class="copy-btn" title="Download results as plain text" disabled>
+                            <i class="fas fa-file-lines"></i> TXT
                         </button>
                     </div>
                 </div>
@@ -542,6 +554,12 @@
                         </button>
                         <button id="shareRecycleBtn" class="copy-btn" title="Copy a shareable link to this loot recycle calculation" disabled>
                             <i class="fas fa-link"></i> Share
+                        </button>
+                        <button id="exportRecycleXmlBtn" class="copy-btn" title="Download results as XML" disabled>
+                            <i class="fas fa-file-code"></i> XML
+                        </button>
+                        <button id="exportRecycleTxtBtn" class="copy-btn" title="Download results as plain text" disabled>
+                            <i class="fas fa-file-lines"></i> TXT
                         </button>
                     </div>
                 </div>
@@ -741,7 +759,8 @@
 <script src="../market/items_database.js"></script>
 <script src="mining-data.js?v=1"></script>
 <script src="app.js?v=10"></script>
-<script src="mining.js?v=5"></script>
-<script src="recycle.js?v=2"></script>
+<script src="mining.js?v=6"></script>
+<script src="recycle.js?v=3"></script>
+<script src="export.js?v=1"></script>
 </body>
 </html>

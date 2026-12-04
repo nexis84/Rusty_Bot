@@ -293,10 +293,14 @@
         // Items that cannot be reprocessed or are unknown.
         const notRecycled = [
             ...result.skipped.map((row) => ({
-                text: `${row.name} × ${int(row.qty)} — ${row.reason === 'partial' ? 'below one reprocessing batch' : 'cannot be reprocessed'}`,
+                name: row.name,
+                quantity: Number(row.qty) || 0,
+                reason: row.reason,
             })),
             ...result.unmatched.map((row) => ({
-                text: `${row.name}${row.qty > 1 ? ` × ${int(row.qty)}` : ''} — not found in the item database`,
+                name: row.name,
+                quantity: Number(row.qty) || 0,
+                reason: 'unmatched',
             })),
         ];
         const unmatchedWrap = el('recycleUnmatched');
@@ -304,9 +308,58 @@
         if (notRecycled.length) {
             el('recycleUnmatchedNote').textContent = 'These items were not included in the mineral totals. Salvage materials (plates, circuits, consoles and similar) cannot be reprocessed in EVE — sell them on the market instead.';
             el('recycleUnmatchedList').innerHTML = notRecycled
-                .map((row) => `<li>${esc(row.text)}</li>`)
+                .map((row) => {
+                    const reason = row.reason === 'partial'
+                        ? 'below one reprocessing batch'
+                        : row.reason === 'cannot'
+                            ? 'cannot be reprocessed'
+                            : 'not found in the item database';
+                    const quantity = row.reason === 'unmatched' && row.quantity <= 1 ? '' : ` × ${int(row.quantity)}`;
+                    return `<li>${esc(`${row.name}${quantity} — ${reason}`)}</li>`;
+                })
                 .join('');
         }
+
+        const exportItems = itemRows.map((row) => {
+            const unitPrice = prices.get(row.typeId) || null;
+            return {
+                typeId: row.typeId,
+                name: row.name,
+                quantity: row.qty,
+                portionSize: row.portion,
+                batches: row.batches,
+                leftover: row.leftover,
+                bestBuy: priceBasis(unitPrice, 'buy'),
+                bestSell: priceBasis(unitPrice, 'sell'),
+                split: priceBasis(unitPrice, 'split'),
+                sellValue: { buy: row.prices.buy, sell: row.prices.sell, split: row.prices.split },
+                recycleValue: { buy: row.recycled.buy, sell: row.recycled.sell, split: row.recycled.split },
+                missing: Boolean(row.missing),
+                minerals: row.minerals,
+            };
+        });
+
+        window.__recycleExportSnapshot = {
+            generatedIso: new Date().toISOString(),
+            region,
+            efficiency,
+            minerals: mineralRows,
+            items: exportItems,
+            totals: { buy: mineralTotals.buy, sell: mineralTotals.sell, split: mineralTotals.split },
+            comparison: {
+                sellLoot: sellTotals,
+                recycle: recycleTotals,
+                bestPerItem: bestTotals,
+            },
+            counts: {
+                totalItems: result.totalItems,
+                totalBatches: result.totalBatches,
+                leftoverItems: result.leftoverItems,
+                itemTypes: result.rows.length,
+                mineralTypes: mineralRows.length,
+            },
+            notRecycled,
+        };
 
         el('recycleResults').classList.remove('hidden');
         el('recycleResults').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -314,10 +367,10 @@
     }
 
     function setRecycleActionsEnabled(enabled) {
-        const copy = el('copyRecycleBtn');
-        const share = el('shareRecycleBtn');
-        if (copy) copy.disabled = !enabled;
-        if (share) share.disabled = !enabled;
+        for (const id of ['copyRecycleBtn', 'shareRecycleBtn', 'exportRecycleXmlBtn', 'exportRecycleTxtBtn']) {
+            const button = el(id);
+            if (button) button.disabled = !enabled;
+        }
     }
 
     async function runRecycle() {
@@ -347,6 +400,7 @@
         controller = new AbortController();
         setProgress(true, 'Fetching prices...', 0);
         setRecycleActionsEnabled(false);
+        window.__recycleExportSnapshot = null;
         lastShare = null;
         lastCopyText = '';
         try {
@@ -400,6 +454,7 @@
         el('recycleUnmatched').classList.add('hidden');
         el('recycleUnmatchedList').innerHTML = '';
         setRecycleActionsEnabled(false);
+        window.__recycleExportSnapshot = null;
         lastShare = null;
         lastCopyText = '';
         setProgress(false);
