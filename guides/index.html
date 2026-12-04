@@ -8,7 +8,7 @@
   <meta http-equiv="Expires" content="0">
   <title>EVE Online Missions &amp; Anomalies Guide | RustyBot</title>
   <link rel="stylesheet" href="../Style.css">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
   <link rel="stylesheet" href="site-detail.css?v=7">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -93,6 +93,9 @@
           <select id="factionFilter">
             <option value="">All Factions</option>
           </select>
+          <button type="button" class="scan-launch-btn" data-scan-mode="mission" id="missionScanBtn">
+            <i class="fa-solid fa-camera" aria-hidden="true"></i> Scan journal
+          </button>
         </div>
 
         <div id="stats" class="stats">Loading...</div>
@@ -122,6 +125,9 @@
           <select id="burnerFactionFilter">
             <option value="">All Factions</option>
           </select>
+          <button type="button" class="scan-launch-btn" data-scan-mode="mission" id="burnerScanBtn">
+            <i class="fa-solid fa-camera" aria-hidden="true"></i> Scan journal
+          </button>
         </div>
         <div id="burnerStats" class="stats">Loading...</div>
         <div id="burnerList"></div>
@@ -161,6 +167,9 @@
           </div>
           <div class="probe-scan-controls">
             <button id="probeScanAnalyzeBtn" class="probe-scan-btn">Analyze</button>
+            <button type="button" class="scan-launch-btn scan-launch-btn-inline" data-scan-mode="anomaly" id="probeScanCameraBtn">
+              <i class="fa-solid fa-camera" aria-hidden="true"></i> Scan screenshot
+            </button>
             <label class="probe-scan-toggle">
               <input type="checkbox" id="probeScanAuto">
               <span>Auto-analyze</span>
@@ -283,6 +292,9 @@
             <option value="9-10">Tier 9-10 (Endgame)</option>
             <option value="0">Special (Tier 0)</option>
           </select>
+          <button type="button" class="scan-launch-btn" data-scan-mode="anomaly" id="anomalyScanBtn">
+            <i class="fa-solid fa-camera" aria-hidden="true"></i> Scan screenshot
+          </button>
         </div>
         <div id="anomalyStats" class="stats">Loading...</div>
         <div id="anomalyList"></div>
@@ -414,7 +426,50 @@
     </footer>
   </div>
 
+  <!-- ========== JOURNAL / PROBE SCREENSHOT SCANNER ========== -->
+  <div id="scanModal" class="scan-modal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="scanModalTitle" aria-hidden="true">
+    <div class="scan-backdrop" data-scan-close></div>
+    <div class="scan-dialog">
+      <div class="scan-head">
+        <div>
+          <p class="scan-kicker" id="scanModeLabel">Mission journal scanner</p>
+          <h2 id="scanModalTitle">Scan your mission journal</h2>
+        </div>
+        <button type="button" class="scan-close" data-scan-close aria-label="Close scanner">&times;</button>
+      </div>
+
+      <div class="scan-body">
+        <div class="scan-drop" id="scanDrop">
+          <input type="file" id="scanFileInput" accept="image/*" hidden>
+          <i class="fa-solid fa-camera-retro" aria-hidden="true"></i>
+          <p id="scanDropHint">Drop a mission journal screenshot here, or choose an image. Win+Shift+S then Ctrl+V also works.</p>
+          <button type="button" class="scan-pick-btn" id="scanPickBtn">Choose screenshot</button>
+          <p class="scan-privacy">The screenshot is only read in your browser. Nothing is uploaded.</p>
+        </div>
+
+        <div class="scan-or"><span>or paste text</span></div>
+
+        <textarea id="scanTextInput" rows="5" spellcheck="false" placeholder="Paste text from the journal here, or type the mission name. Screenshots work too."></textarea>
+
+        <div class="scan-controls">
+          <button type="button" class="probe-scan-btn" id="scanAnalyzeBtn">Analyze text</button>
+          <button type="button" class="probe-scan-btn probe-scan-btn-secondary" id="scanClearBtn">Clear</button>
+        </div>
+
+        <div id="scanStatus" class="scan-status" role="status" aria-live="polite" style="display:none;"></div>
+        <img id="scanPreview" class="scan-preview" alt="Screenshot preview" style="display:none;">
+        <div id="scanResults" class="scan-results"></div>
+        <details id="scanRaw" class="scan-raw" style="display:none;">
+          <summary>Show scanned text</summary>
+          <pre id="scanRawText"></pre>
+        </details>
+      </div>
+    </div>
+  </div>
+
+  <script src="scan-matcher.js?v=1"></script>
+  <script src="journal-scan.js?v=1"></script>
   <script src="fw-incursions.js?v=2"></script>
-  <script src="app.js?v=9"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>

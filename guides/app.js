@@ -180,6 +180,21 @@
         cleaned = factionMap[cleaned] || cleaned;
         m.faction = cleaned;
       });
+
+      if (window.JournalScan) {
+        try {
+          window.JournalScan.init({
+            missionsIndex: missionsIndex,
+            missionsDetails: missionsDetails,
+            burners: burnersData,
+            anomaliesIndex: anomaliesIndex,
+            anomaliesDetails: anomaliesDetails,
+            anomaliesUniWiki: anomaliesUniWiki
+          });
+        } catch (scanError) {
+          console.error('Journal scanner failed to initialise:', scanError);
+        }
+      }
     } catch (err) {
       console.error('Data load failed:', err);
       $('#missionList').innerHTML = '<div class="empty-state">Failed to load data. Try refreshing.</div>';
