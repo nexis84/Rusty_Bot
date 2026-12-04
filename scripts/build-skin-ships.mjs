@@ -50,14 +50,37 @@ async function main() {
 
   const market = loadMarket();
   const shipIds = new Set(market.ships.items.map(item => item.id));
-  const skinItems = new Map(market.skins.items.map(item => [item.id, item.name]));
+
+  const licenses = new Map();
+  for await (const license of jsonl(path.join(SDE, 'skinLicenses.jsonl'))) {
+    licenses.set(license._key, license);
+  }
 
   const skins = new Map();
   const skinsByName = new Map();
   for await (const skin of jsonl(path.join(SDE, 'skins.jsonl'))) {
     skins.set(skin._key, skin);
+    // Only match names against skins that can appear on Tranquility.
+    if (skin.visibleTranquility !== true) continue;
     const name = (skin.internalName || '').trim();
     if (name) skinsByName.set(name, skin);
+  }
+
+  // Some SKIN licences are only visible on Serenity (or hidden on both
+  // servers). Never map them to Tranquility ships. Items without a licence
+  // row are kept for the name-based fallbacks below.
+  const skinItems = new Map();
+  let excludedSkinItems = 0;
+  for (const item of market.skins.items) {
+    const license = licenses.get(item.id);
+    if (license) {
+      const skin = skins.get(license.skinID);
+      if (!skin || skin.visibleTranquility !== true) {
+        excludedSkinItems++;
+        continue;
+      }
+    }
+    skinItems.set(item.id, item.name);
   }
 
   const shipToSkins = new Map();
@@ -78,12 +101,12 @@ async function main() {
 
   // Primary mapping: market license -> skin record -> ship types.
   let licenseRows = 0;
-  for await (const license of jsonl(path.join(SDE, 'skinLicenses.jsonl'))) {
+  for (const license of licenses.values()) {
     licenseRows++;
     // New SDE releases dropped the redundant licenseTypeID field; the row key is the license type ID.
     const skinTypeId = license._key;
     const skin = skins.get(license.skinID);
-    if (skin) addSkin(skinTypeId, skin.types);
+    if (skin && skin.visibleTranquility === true) addSkin(skinTypeId, skin.types);
   }
 
   // Some newly added skins have a license but no skinLicenses row yet. Match
@@ -124,6 +147,7 @@ async function main() {
   const max = Math.max(0, ...Object.values(output).map(list => list.length));
   console.log(`license rows:      ${licenseRows}`);
   console.log(`market skins:      ${skinItems.size}`);
+  console.log(`excluded skins:    ${excludedSkinItems} (not visible on Tranquility)`);
   console.log(`mapped skins:      ${mappedSkins.size}`);
   console.log(`ships with skins:  ${Object.keys(output).length}`);
   console.log(`largest ship set:  ${max}`);

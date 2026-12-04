@@ -602,6 +602,26 @@ function buildCategoryHierarchy() {
 
 // Build category hierarchy from SDE MarketTree data
 function buildFromMarketTree() {
+    // MarketTree is a separate static dataset. Treat the curated market
+    // database as the source of truth so Tranquility-invisible items (for
+    // example Serenity-only SKINs) cannot leak into the category browser.
+    const allowedTypeIds = new Set();
+    if (typeof AllMarketItems !== 'undefined' && AllMarketItems) {
+        Object.values(AllMarketItems).forEach(category => {
+            if (category && Array.isArray(category.items)) {
+                category.items.forEach(item => allowedTypeIds.add(item.id));
+            }
+        });
+    }
+    const filterToDb = allowedTypeIds.size > 0;
+    const filteredTreeIds = new Set();
+    const keepTreeItem = (item) => {
+        if (!item) return false;
+        if (!filterToDb || allowedTypeIds.has(Number(item.id))) return true;
+        filteredTreeIds.add(Number(item.id));
+        return false;
+    };
+
     const iconRules = [
         { pattern: /ships?/i, icon: 'fa-rocket' },
         { pattern: /equipment|module|modifications?/i, icon: 'fa-cogs' },
@@ -637,7 +657,7 @@ function buildFromMarketTree() {
         const allItems = [];
         function collectItems(group) {
             if (group.items && group.items.length > 0) {
-                allItems.push(...group.items);
+                allItems.push(...group.items.filter(keepTreeItem));
 }
             if (group.children) {
                 group.children.forEach(child => collectItems(child));
@@ -659,7 +679,7 @@ function buildFromMarketTree() {
                 });
 }
 
-            const ownItems = Array.isArray(group.items) ? group.items : [];
+            const ownItems = Array.isArray(group.items) ? group.items.filter(keepTreeItem) : [];
             if (ownItems.length === 0 && childNodes.length === 0) return null;
 
             return {
@@ -671,11 +691,12 @@ function buildFromMarketTree() {
 }
 
         // Include direct items under the top-level category, if any
-        if (treeCategory.items && treeCategory.items.length > 0) {
+        const directItems = (treeCategory.items || []).filter(keepTreeItem);
+        if (directItems.length > 0) {
             groups.push({
                 id: `group_${treeCategory.id}`,
                 name: treeKey,
-                items: treeCategory.items,
+                items: directItems,
                 children: []
             });
 }
@@ -767,7 +788,10 @@ function buildFromMarketTree() {
     });
 
     categories.sort((a, b) => a.name.localeCompare(b.name));
-    
+
+    if (filteredTreeIds.size) {
+        console.log(`Filtered ${filteredTreeIds.size} MarketTree items not in the Tranquility database`);
+    }
     console.log(`Built ${categories.length} categories from MarketTree`);
     return categories;
 }

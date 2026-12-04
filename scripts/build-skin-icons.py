@@ -52,6 +52,26 @@ def load_sde_index():
     ship_cat = next((cid for cid, name in category_names.items() if name == "Ship"), 6)
     skin_cat = next((cid for cid, name in category_names.items() if name == "SKINs"), 91)
 
+    # Only keep SKIN licences that are visible on Tranquility. The shared SDE
+    # also contains Serenity-only and hidden historical skins.
+    sde_skins = {}
+    skins_path = sde / "skins.jsonl"
+    if skins_path.is_file():
+        with skins_path.open(encoding="utf-8") as handle:
+            for line in handle:
+                rec = json.loads(line)
+                sde_skins[rec["_key"]] = rec
+
+    tq_license_ids = set()
+    licenses_path = sde / "skinLicenses.jsonl"
+    if licenses_path.is_file():
+        with licenses_path.open(encoding="utf-8") as handle:
+            for line in handle:
+                rec = json.loads(line)
+                skin = sde_skins.get(rec.get("skinID"))
+                if skin and skin.get("visibleTranquility") is True:
+                    tq_license_ids.add(str(rec["_key"]))
+
     ships = set()
     skins = {}
     with types_path.open(encoding="utf-8") as handle:
@@ -65,7 +85,7 @@ def load_sde_index():
             category = group_category.get(rec.get("groupID"))
             if category == ship_cat:
                 ships.add(name)
-            elif category == skin_cat:
+            elif category == skin_cat and str(rec["_key"]) in tq_license_ids:
                 skins[str(rec["_key"])] = name
     return ships, skins
 

@@ -7,11 +7,20 @@ and adding comprehensive region data from mapRegions.jsonl.
 
 import json
 import os
+import re
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 SDE_DIR = BASE_DIR / "sde"
 MARKET_DIR = BASE_DIR / "market"
+
+# Serenity-only items are published in the shared SDE but cannot be used or
+# traded on Tranquility. SKINs have authoritative visibility flags in
+# skins.jsonl; other items are identified by their English name/description.
+SERENITY_NAME_RE = re.compile(r"serenity", re.IGNORECASE)
+SERENITY_DESC_RE = re.compile(
+    r"only designed for and available on serenity", re.IGNORECASE
+)
 
 # Category order and metadata (preserved from existing file)
 CATEGORY_META = [
@@ -60,6 +69,29 @@ def main():
     categories = load_jsonl("categories.jsonl")
     map_regions = load_jsonl("mapRegions.jsonl")
     sde_meta = load_jsonl("_sde.jsonl")
+    skin_licenses = load_jsonl("skinLicenses.jsonl")
+    sde_skins = load_jsonl("skins.jsonl")
+
+    # license type ID -> True only when the skin is visible on Tranquility.
+    skin_license_tq = {}
+    for license_id, license in skin_licenses.items():
+        skin = sde_skins.get(license.get("skinID"))
+        skin_license_tq[license_id] = bool(
+            skin and skin.get("visibleTranquility") is True
+        )
+
+    def is_serenity_filtered(tid):
+        """True when a type must not appear in the Tranquility market."""
+        if tid in skin_license_tq:
+            return not skin_license_tq[tid]
+        item = types.get(tid)
+        if not item:
+            return False
+        name_en = item.get("name", {}).get("en", "")
+        desc_en = item.get("description", {}).get("en", "")
+        return bool(
+            SERENITY_NAME_RE.search(name_en) or SERENITY_DESC_RE.search(desc_en)
+        )
 
     # Build group -> category mapping
     group_to_category = {}
@@ -99,7 +131,6 @@ def main():
             if current_cat:
                 # Parse item entries: { id: 12345, name: "ItemName" },
                 if "{ id:" in line or "{id:" in line:
-                    import re
                     m = re.search(r"id:\s*(\d+)", line)
                     if m:
                         existing_items[current_cat].add(int(m.group(1)))
@@ -149,6 +180,13 @@ def main():
     categorized = 0
 
     new_items = {cat_key: [] for cat_key, _, _ in CATEGORY_META}
+    removed_skin_ids = set()
+    removed_serenity_ids = set()
+    removed_by_cat = {}
+
+    def count_removed(market_cat):
+        key = market_cat or "unmapped"
+        removed_by_cat[key] = removed_by_cat.get(key, 0) + 1
 
     for tid, t in types.items():
         if not t.get("published", False):
@@ -163,14 +201,33 @@ def main():
 
         gid = t.get("groupID")
         sde_cat_id = group_to_category.get(gid)
+        market_cat = (
+            sde_cat_to_market_cat.get(sde_cat_id)
+            if sde_cat_id is not None
+            else None
+        )
 
-        if sde_cat_id is not None and sde_cat_id in sde_cat_to_market_cat:
-            market_cat = sde_cat_to_market_cat[sde_cat_id]
+        # SKIN licenses carry explicit Serenity/Tranquility visibility flags.
+        # Check the type ID before category assignment so non-TQ skins cannot
+        # leak into another category through legacy curation.
+        if is_serenity_filtered(tid):
+            if tid in skin_license_tq:
+                removed_skin_ids.add(tid)
+            else:
+                removed_serenity_ids.add(tid)
+            count_removed(market_cat)
+            continue
+
+        if market_cat:
             new_items[market_cat].append({"id": tid, "name": name_en})
             categorized += 1
 
     print(f"  Total published types: {all_published}")
     print(f"  Categorized into market groups: {categorized}")
+    print(f"  Removed non-Tranquility SKINs: {len(removed_skin_ids)}")
+    print(f"  Removed other Serenity-only items: {len(removed_serenity_ids)}")
+    for cat_key, count in sorted(removed_by_cat.items()):
+        print(f"    {cat_key}: {count} removed")
     for cat_key, items in new_items.items():
         items.sort(key=lambda x: x["name"].lower())
         print(f"    {cat_key}: {len(items)} items")
@@ -196,7 +253,6 @@ def main():
                 current_cat = cat_key
                 break
         if current_cat:
-            import re
             m = re.search(r"\{\s*id:\s*(\d+),\s*name:\s*\"([^\"]+)\"\s*\}", line)
             if m:
                 existing_items_parsed[current_cat].append({
@@ -214,7 +270,9 @@ def main():
             unmapped.add(cat_key)
 
     # For categories with SDE mapping, check if we need to preserve any items
-    # that the new SDE doesn't have (e.g., un-published items)
+    # that the new SDE doesn't have (e.g., un-published items). Never re-add
+    # anything the Tranquility filter removed above.
+    removed_ids = removed_skin_ids | removed_serenity_ids
     for cat_key, _, _ in CATEGORY_META:
         if cat_key in mapped_market_cats:
             existing_ids = {item["id"] for item in existing_items_parsed[cat_key]}
@@ -223,15 +281,25 @@ def main():
             if missing:
                 if cat_key == "skins":
                     print(f"  {cat_key}: {len(missing)} stale items dropped "
-                          f"(typeIDs no longer in SDE)")
+                          f"(typeIDs no longer in SDE or not Tranquility-visible)")
                     continue
-                print(f"  {cat_key}: {len(missing)} existing items missing from new SDE "
-                      f"(keeping them)")
-                # Add missing items back
+                keep_missing = []
+                skipped_filtered = 0
                 for item in existing_items_parsed[cat_key]:
-                    if item["id"] in missing:
+                    if item["id"] not in missing:
+                        continue
+                    if item["id"] in removed_ids or is_serenity_filtered(item["id"]):
+                        skipped_filtered += 1
+                        continue
+                    keep_missing.append(item)
+                if keep_missing:
+                    print(f"  {cat_key}: {len(keep_missing)} existing items missing from new SDE "
+                          f"(keeping them)")
+                    for item in keep_missing:
                         new_items[cat_key].append(item)
-                new_items[cat_key].sort(key=lambda x: x["name"].lower())
+                    new_items[cat_key].sort(key=lambda x: x["name"].lower())
+                if skipped_filtered:
+                    print(f"  {cat_key}: {skipped_filtered} existing Serenity-only items dropped")
 
     # Now build Regions object from mapRegions (market regions only: 10000001-10999999)
     print(f"\nBuilding Regions object...")
