@@ -285,7 +285,10 @@
             ]);
         }
         summary.push([]);
+        summary.push([{ v: 'Item rows', s: 'bold' }, integerCell(data.items.length, 'integer')]);
         summary.push([{ v: 'Unmatched items', s: 'bold' }, integerCell(data.unmatched.length, 'integer')]);
+        summary.push([]);
+        summary.push([{ v: 'The full item list is on the Items sheet, including items with missing prices.', s: 'muted' }]);
 
         const itemHeaders = ['Item', 'Type ID', 'Qty'];
         const itemWidths = [44, 11, 10];
@@ -322,8 +325,8 @@
         }
 
         const sheets = [
-            { name: 'Summary', columns: [30, 24, 18], rows: summary },
-            { name: 'Items', columns: itemWidths, rows: itemRows, freezeRows: 1, autoFilter: true }
+            { name: 'Items', columns: itemWidths, rows: itemRows, freezeRows: 1, autoFilter: true },
+            { name: 'Summary', columns: [30, 24, 18], rows: summary }
         ];
 
         if (data.unmatched.length) {
