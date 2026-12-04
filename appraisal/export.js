@@ -1,10 +1,9 @@
-// RustyAppraisal exports: XML and plain-text downloads for the appraisal,
-// mining refinery and loot recycle result views.
+// RustyAppraisal exports: Excel (XLSX) and plain-text downloads for the
+// appraisal, mining refinery and loot recycle result views.
 //
 // Everything is generated in the browser from the data already held by each
-// tool, so no API or server work is required. Exports always include every
-// price column, even when the results table is filtered to Buy only or Sell
-// only.
+// tool, so no API or server work is required. The appraisal exports respect
+// the active Buy only / Sell only column filter, matching the results table.
 
 (function () {
     'use strict';
@@ -22,6 +21,7 @@
     };
 
     const MODE_LABELS = { buy: 'Buy', sell: 'Sell', split: 'Split' };
+    const PRICE_VIEW_LABELS = { all: 'All prices', buy: 'Buy only', sell: 'Sell only' };
 
     function el(id) {
         return document.getElementById(id);
@@ -56,56 +56,10 @@
         return Math.trunc(number).toLocaleString('en-US');
     }
 
-    function plainNumber(value, digits = 2) {
-        const number = finiteOrNull(value);
-        if (number === null) return '';
-        return number.toFixed(digits);
-    }
-
-    function plainInteger(value) {
-        const number = finiteOrNull(value);
-        if (number === null) return '';
-        return String(Math.trunc(number));
-    }
-
-    function plainDecimal(value) {
-        const number = finiteOrNull(value);
-        if (number === null) return '';
-        return String(parseFloat(number.toFixed(2)));
-    }
-
     function percentText(value) {
         const number = finiteOrNull(value);
         if (number === null) return '—';
         return `${number.toLocaleString('en-US', { maximumFractionDigits: 2 })}%`;
-    }
-
-    function percentPlain(value) {
-        const number = finiteOrNull(value);
-        if (number === null) return '0';
-        return String(parseFloat(number.toFixed(2)));
-    }
-
-    function escapeXml(value) {
-        return String(value ?? '')
-            .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&apos;');
-    }
-
-    function pushNumber(lines, tag, value, indent, digits = 2) {
-        const text = plainNumber(value, digits);
-        if (text === '') return;
-        lines.push(`${' '.repeat(indent)}<${tag}>${text}</${tag}>`);
-    }
-
-    function pushInteger(lines, tag, value, indent) {
-        const text = plainInteger(value);
-        if (text === '') return;
-        lines.push(`${' '.repeat(indent)}<${tag}>${text}</${tag}>`);
     }
 
     function utcText(iso) {
@@ -200,6 +154,25 @@
         return lines.join('\r\n').replace(/\r\n+$/, '\r\n');
     }
 
+    function textCell(value, style = 'text') {
+        if (value === null || value === undefined || value === '') return null;
+        return { v: value, s: style };
+    }
+
+    function numberCell(value, style = 'number') {
+        const number = finiteOrNull(value);
+        return number === null ? null : { v: number, s: style };
+    }
+
+    function integerCell(value, style = 'integer') {
+        const number = finiteOrNull(value);
+        return number === null ? null : { v: Math.trunc(number), s: style };
+    }
+
+    function headerRow(headers) {
+        return headers.map((header) => ({ v: header, s: 'header' }));
+    }
+
     // ---------------------------------------------------------------------
     // Item Appraisal
     // ---------------------------------------------------------------------
@@ -213,6 +186,8 @@
             (el('hubSelect') ? el('hubSelect').value : 'all');
         const rate = typeof getRate === 'function' ? getRate() : 100;
         const mode = typeof getActiveValueMode === 'function' ? getActiveValueMode() : 'buy';
+        const requestedView = typeof getPriceView === 'function' ? getPriceView() : 'all';
+        const priceView = ['all', 'buy', 'sell'].includes(requestedView) ? requestedView : 'all';
         const totals = window.__appraisalTotals || { buyTotal: 0, sellTotal: 0, splitTotal: 0 };
         const multiplier = rate / 100;
         const displayedRows = typeof getSortedRows === 'function' ? getSortedRows(rows) : rows;
@@ -249,6 +224,7 @@
             hubLabel: hubLabel('hubSelect', region),
             rate,
             mode,
+            priceView,
             allHubs: region === 'all',
             items,
             totals: rawTotals,
@@ -265,110 +241,184 @@
         };
     }
 
-    function buildAppraisalXml(data) {
-        const lines = [];
-        lines.push('<?xml version="1.0" encoding="UTF-8"?>');
-        lines.push(`<rustyAppraisal version="1.0" generated="${escapeXml(data.generatedIso)}" currency="ISK" source="${escapeXml(SOURCE_URL)}">`);
-        lines.push('  <parameters>');
-        lines.push(`    <tradeHub regionId="${escapeXml(data.region)}">${escapeXml(data.hubLabel)}</tradeHub>`);
-        lines.push(`    <ratePercent>${percentPlain(data.rate)}</ratePercent>`);
-        lines.push(`    <valueBasis>${escapeXml(data.mode)}</valueBasis>`);
-        lines.push('  </parameters>');
+    function buildAppraisalSheets(data) {
+        const view = data.priceView;
+        const valueBasis = view === 'all' ? data.mode : view;
+        const includeBuy = view !== 'sell';
+        const includeSell = view !== 'buy';
+        const includeSplit = view === 'all';
 
-        lines.push(`  <items count="${data.items.length}">`);
+        const summary = [];
+        summary.push([{ v: 'RustyAppraisal - EVE Online Item Appraisal', s: 'title' }]);
+        summary.push([{ v: 'Generated', s: 'bold' }, { v: utcText(data.generatedIso), s: 'text' }]);
+        summary.push([{ v: 'Source', s: 'bold' }, { v: SOURCE_URL, s: 'text' }]);
+        summary.push([{ v: 'Trade hub', s: 'bold' }, { v: data.hubLabel, s: 'text' }]);
+        summary.push([{ v: 'Rate', s: 'bold' }, { v: data.rate, s: 'percent' }]);
+        summary.push([{ v: 'Value view', s: 'bold' }, { v: MODE_LABELS[valueBasis] || valueBasis, s: 'text' }]);
+        summary.push([{ v: 'Columns', s: 'bold' }, { v: PRICE_VIEW_LABELS[view], s: 'text' }]);
+        summary.push([]);
+        summary.push([{ v: 'Totals', s: 'section' }]);
+        summary.push([
+            { v: 'Basis', s: 'header' },
+            { v: 'Raw ISK', s: 'header' },
+            { v: 'Adjusted ISK', s: 'header' }
+        ]);
+        if (includeBuy) {
+            summary.push([
+                { v: 'Buy', s: 'bold' },
+                numberCell(data.totals.buy, 'totalNumber'),
+                numberCell(data.adjusted.buy, 'totalNumber')
+            ]);
+        }
+        if (includeSell) {
+            summary.push([
+                { v: 'Sell', s: 'bold' },
+                numberCell(data.totals.sell, 'totalNumber'),
+                numberCell(data.adjusted.sell, 'totalNumber')
+            ]);
+        }
+        if (includeSplit) {
+            summary.push([
+                { v: 'Split', s: 'bold' },
+                numberCell(data.totals.split, 'totalNumber'),
+                numberCell(data.adjusted.split, 'totalNumber')
+            ]);
+        }
+        summary.push([]);
+        summary.push([{ v: 'Unmatched items', s: 'bold' }, integerCell(data.unmatched.length, 'integer')]);
+
+        const itemHeaders = ['Item', 'Type ID', 'Qty'];
+        const itemWidths = [44, 11, 10];
+        if (includeBuy) {
+            itemHeaders.push('Best Buy', 'Buy Hub', 'Total Buy');
+            itemWidths.push(14, 16, 16);
+        }
+        if (includeSell) {
+            itemHeaders.push('Best Sell', 'Sell Hub', 'Total Sell');
+            itemWidths.push(14, 16, 16);
+        }
+        if (includeSplit) {
+            itemHeaders.push('Split', 'Total Split');
+            itemWidths.push(12, 16);
+        }
+
+        const itemRows = [headerRow(itemHeaders)];
         for (const item of data.items) {
-            const attributes = [
-                `typeId="${escapeXml(item.typeId)}"`,
-                `name="${escapeXml(item.name)}"`,
-                `quantity="${plainInteger(item.quantity)}"`
+            const row = [
+                { v: item.name, s: 'text' },
+                integerCell(item.typeId, 'integer'),
+                integerCell(item.quantity, 'integer')
             ];
-            if (data.allHubs && item.buyHub) attributes.push(`buyHub="${escapeXml(item.buyHub)}"`);
-            if (data.allHubs && item.sellHub) attributes.push(`sellHub="${escapeXml(item.sellHub)}"`);
-
-            lines.push(`    <item ${attributes.join(' ')}>`);
-            pushNumber(lines, 'bestBuy', item.bestBuy, 6);
-            pushNumber(lines, 'bestSell', item.bestSell, 6);
-            pushNumber(lines, 'split', item.split, 6);
-            pushNumber(lines, 'buyTotal', item.buyTotal, 6);
-            pushNumber(lines, 'sellTotal', item.sellTotal, 6);
-            pushNumber(lines, 'splitTotal', item.splitTotal, 6);
-            lines.push('    </item>');
-        }
-        lines.push('  </items>');
-
-        lines.push('  <totals>');
-        pushNumber(lines, 'buy', data.totals.buy, 4);
-        pushNumber(lines, 'sell', data.totals.sell, 4);
-        pushNumber(lines, 'split', data.totals.split, 4);
-        lines.push('  </totals>');
-
-        lines.push(`  <adjustedTotals ratePercent="${percentPlain(data.rate)}">`);
-        pushNumber(lines, 'buy', data.adjusted.buy, 4);
-        pushNumber(lines, 'sell', data.adjusted.sell, 4);
-        pushNumber(lines, 'split', data.adjusted.split, 4);
-        lines.push('  </adjustedTotals>');
-
-        if (!data.unmatched.length) {
-            lines.push('  <unmatched count="0"/>');
-        } else {
-            lines.push(`  <unmatched count="${data.unmatched.length}">`);
-            for (const row of data.unmatched) {
-                const attributes = [
-                    `raw="${escapeXml(row.raw)}"`,
-                    `quantity="${plainInteger(row.quantity)}"`
-                ];
-                if (row.suggestion) attributes.push(`suggestion="${escapeXml(row.suggestion)}"`);
-                lines.push(`    <item ${attributes.join(' ')}/>`);
+            if (includeBuy) {
+                row.push(numberCell(item.bestBuy), textCell(item.buyHub), numberCell(item.buyTotal));
             }
-            lines.push('  </unmatched>');
+            if (includeSell) {
+                row.push(numberCell(item.bestSell), textCell(item.sellHub), numberCell(item.sellTotal));
+            }
+            if (includeSplit) {
+                row.push(numberCell(item.split), numberCell(item.splitTotal));
+            }
+            itemRows.push(row);
         }
 
-        lines.push('</rustyAppraisal>');
-        return lines.join('\n') + '\n';
+        const sheets = [
+            { name: 'Summary', columns: [30, 24, 18], rows: summary },
+            { name: 'Items', columns: itemWidths, rows: itemRows, freezeRows: 1, autoFilter: true }
+        ];
+
+        if (data.unmatched.length) {
+            const unmatchedRows = [headerRow(['Raw item', 'Qty', 'Suggestion'])];
+            for (const row of data.unmatched) {
+                unmatchedRows.push([
+                    { v: row.raw, s: 'text' },
+                    integerCell(row.quantity, 'integer'),
+                    textCell(row.suggestion)
+                ]);
+            }
+            sheets.push({
+                name: 'Unmatched',
+                columns: [44, 10, 30],
+                rows: unmatchedRows,
+                freezeRows: 1,
+                autoFilter: true
+            });
+        }
+
+        return sheets;
     }
 
     function buildAppraisalTxt(data) {
+        const view = data.priceView;
+        const valueBasis = view === 'all' ? data.mode : view;
+        const includeBuy = view !== 'sell';
+        const includeSell = view !== 'buy';
+        const includeSplit = view === 'all';
+
         const lines = [];
         heading(lines, 'RUSTYAPPRAISAL - EVE ONLINE ITEM APPRAISAL');
         lines.push(`Generated : ${utcText(data.generatedIso)}`);
         lines.push(`Source    : ${SOURCE_URL}`);
         lines.push(`Trade hub : ${data.hubLabel}`);
         lines.push(`Rate      : ${percentText(data.rate)}`);
-        lines.push(`Value view: ${MODE_LABELS[data.mode] || data.mode}`);
+        lines.push(`Value view: ${MODE_LABELS[valueBasis] || valueBasis}`);
+        lines.push(`Columns   : ${PRICE_VIEW_LABELS[view]}`);
         lines.push('');
 
         heading(lines, 'ITEMS', '-');
         if (data.items.length) {
-            const rows = data.items.map((item) => [
-                item.name,
-                textInteger(item.quantity),
-                priceCell(item.bestBuy, data.allHubs ? item.buyHub : null),
-                priceCell(item.bestSell, data.allHubs ? item.sellHub : null),
-                priceCell(item.split),
-                priceCell(item.buyTotal),
-                priceCell(item.sellTotal),
-                priceCell(item.splitTotal)
-            ]);
-            lines.push(renderTextTable(
-                ['Item', 'Qty', 'Best Buy', 'Best Sell', 'Split', 'Total Buy', 'Total Sell', 'Total Split'],
-                rows,
-                ['left', 'right', 'right', 'right', 'right', 'right', 'right', 'right']
-            ));
+            const headers = ['Item', 'Qty'];
+            const aligns = ['left', 'right'];
+            if (includeBuy) {
+                headers.push('Best Buy');
+                aligns.push('right');
+            }
+            if (includeSell) {
+                headers.push('Best Sell');
+                aligns.push('right');
+            }
+            if (includeSplit) {
+                headers.push('Split');
+                aligns.push('right');
+            }
+            if (includeBuy) {
+                headers.push('Total Buy');
+                aligns.push('right');
+            }
+            if (includeSell) {
+                headers.push('Total Sell');
+                aligns.push('right');
+            }
+            if (includeSplit) {
+                headers.push('Total Split');
+                aligns.push('right');
+            }
+
+            const rows = data.items.map((item) => {
+                const row = [item.name, textInteger(item.quantity)];
+                if (includeBuy) row.push(priceCell(item.bestBuy, data.allHubs ? item.buyHub : null));
+                if (includeSell) row.push(priceCell(item.bestSell, data.allHubs ? item.sellHub : null));
+                if (includeSplit) row.push(priceCell(item.split));
+                if (includeBuy) row.push(priceCell(item.buyTotal));
+                if (includeSell) row.push(priceCell(item.sellTotal));
+                if (includeSplit) row.push(priceCell(item.splitTotal));
+                return row;
+            });
+            lines.push(renderTextTable(headers, rows, aligns));
         } else {
             lines.push('(no priced items)');
         }
         lines.push('');
 
         heading(lines, 'TOTALS (raw prices)', '-');
-        lines.push(`Buy   : ${textNumber(data.totals.buy)} ISK`);
-        lines.push(`Sell  : ${textNumber(data.totals.sell)} ISK`);
-        lines.push(`Split : ${textNumber(data.totals.split)} ISK`);
+        if (includeBuy) lines.push(`Buy   : ${textNumber(data.totals.buy)} ISK`);
+        if (includeSell) lines.push(`Sell  : ${textNumber(data.totals.sell)} ISK`);
+        if (includeSplit) lines.push(`Split : ${textNumber(data.totals.split)} ISK`);
         lines.push('');
 
         heading(lines, `TOTALS AFTER ${percentText(data.rate)} RATE`, '-');
-        lines.push(`Buy   : ${textNumber(data.adjusted.buy)} ISK`);
-        lines.push(`Sell  : ${textNumber(data.adjusted.sell)} ISK`);
-        lines.push(`Split : ${textNumber(data.adjusted.split)} ISK`);
+        if (includeBuy) lines.push(`Buy   : ${textNumber(data.adjusted.buy)} ISK`);
+        if (includeSell) lines.push(`Sell  : ${textNumber(data.adjusted.sell)} ISK`);
+        if (includeSplit) lines.push(`Split : ${textNumber(data.adjusted.split)} ISK`);
 
         if (data.unmatched.length) {
             lines.push('');
@@ -396,95 +446,127 @@
         };
     }
 
-    function buildMiningXml(data) {
-        const lines = [];
-        lines.push('<?xml version="1.0" encoding="UTF-8"?>');
-        lines.push(`<rustyMining version="1.0" generated="${escapeXml(data.generatedIso)}" currency="ISK" source="${escapeXml(SOURCE_URL)}">`);
-        lines.push('  <parameters>');
-        lines.push(`    <tradeHub regionId="${escapeXml(data.region)}">${escapeXml(data.hubLabel)}</tradeHub>`);
-        lines.push(`    <efficiencyPercent>${percentPlain(data.efficiency)}</efficiencyPercent>`);
-        lines.push('  </parameters>');
+    function buildMiningSheets(data) {
+        const summary = [];
+        summary.push([{ v: 'RustyMining - EVE Online Mining Refinery', s: 'title' }]);
+        summary.push([{ v: 'Generated', s: 'bold' }, { v: utcText(data.generatedIso), s: 'text' }]);
+        summary.push([{ v: 'Source', s: 'bold' }, { v: SOURCE_URL, s: 'text' }]);
+        summary.push([{ v: 'Trade hub', s: 'bold' }, { v: data.hubLabel, s: 'text' }]);
+        summary.push([{ v: 'Efficiency', s: 'bold' }, { v: data.efficiency, s: 'percent' }]);
+        summary.push([]);
+        summary.push([{ v: 'Refined Output', s: 'section' }]);
+        summary.push([{ v: 'Ore quantity', s: 'bold' }, integerCell(data.counts.totalOre)]);
+        summary.push([{ v: 'Refined quantity', s: 'bold' }, integerCell(data.counts.totalRefined)]);
+        summary.push([{ v: 'Leftover quantity', s: 'bold' }, integerCell(data.counts.totalLeftover)]);
+        summary.push([{ v: 'Mineral types', s: 'bold' }, integerCell(data.counts.mineralTypes)]);
+        summary.push([]);
+        summary.push([{ v: 'Refined Totals', s: 'section' }]);
+        summary.push([{ v: 'Basis', s: 'header' }, { v: 'ISK', s: 'header' }]);
+        summary.push([{ v: 'Buy', s: 'bold' }, numberCell(data.totals.buy, 'totalNumber')]);
+        summary.push([{ v: 'Sell', s: 'bold' }, numberCell(data.totals.sell, 'totalNumber')]);
+        summary.push([{ v: 'Split', s: 'bold' }, numberCell(data.totals.split, 'totalNumber')]);
+        summary.push([]);
+        summary.push([{ v: 'Sell Ore vs Refine', s: 'section' }]);
+        summary.push([
+            { v: 'Option', s: 'header' },
+            { v: 'Buy', s: 'header' },
+            { v: 'Sell', s: 'header' },
+            { v: 'Split', s: 'header' }
+        ]);
+        summary.push([
+            { v: 'Sell raw ore', s: 'bold' },
+            numberCell(data.comparison.raw.buy),
+            numberCell(data.comparison.raw.sell),
+            numberCell(data.comparison.raw.split)
+        ]);
+        summary.push([
+            { v: 'Refine (includes leftovers)', s: 'bold' },
+            numberCell(data.comparison.refined.buy),
+            numberCell(data.comparison.refined.sell),
+            numberCell(data.comparison.refined.split)
+        ]);
 
-        lines.push('  <summary>');
-        pushInteger(lines, 'oreQuantity', data.counts.totalOre, 4);
-        pushInteger(lines, 'refinedQuantity', data.counts.totalRefined, 4);
-        pushInteger(lines, 'leftoverQuantity', data.counts.totalLeftover, 4);
-        pushInteger(lines, 'mineralTypes', data.counts.mineralTypes, 4);
-        lines.push('  </summary>');
+        const bases = ['buy', 'sell', 'split'];
+        const differenceCells = bases.map((basis) =>
+            data.comparison.missingOre[basis] || data.comparison.missingMineral[basis]
+                ? null
+                : numberCell(data.comparison.difference[basis])
+        );
+        summary.push([{ v: 'Difference', s: 'bold' }, ...differenceCells]);
 
-        lines.push(`  <minerals count="${data.minerals.length}">`);
+        const missing = bases
+            .filter((basis) => data.comparison.missingOre[basis] || data.comparison.missingMineral[basis])
+            .map((basis) => {
+                const parts = [];
+                if (data.comparison.missingOre[basis]) parts.push(`${data.comparison.missingOre[basis]} ore`);
+                if (data.comparison.missingMineral[basis]) parts.push(`${data.comparison.missingMineral[basis]} mineral`);
+                return `${MODE_LABELS[basis]}: ${parts.join(', ')}`;
+            });
+        if (missing.length) {
+            summary.push([]);
+            summary.push([{ v: `Comparison incomplete (${missing.join('; ')}).`, s: 'muted' }]);
+        }
+
+        const mineralHeaders = ['Mineral', 'Type ID', 'Qty', 'Best Buy', 'Best Sell', 'Split', 'Buy Total', 'Sell Total', 'Split Total'];
+        const mineralRows = [headerRow(mineralHeaders)];
         for (const mineral of data.minerals) {
-            lines.push(`    <mineral typeId="${escapeXml(mineral.id)}" name="${escapeXml(mineral.name)}" quantity="${plainInteger(mineral.qty)}">`);
-            pushNumber(lines, 'bestBuy', mineral.buy, 6);
-            pushNumber(lines, 'bestSell', mineral.sell, 6);
-            pushNumber(lines, 'split', mineral.split, 6);
-            pushNumber(lines, 'buyTotal', mineral.buyTotal, 6);
-            pushNumber(lines, 'sellTotal', mineral.sellTotal, 6);
-            pushNumber(lines, 'splitTotal', mineral.splitTotal, 6);
-            lines.push('    </mineral>');
+            mineralRows.push([
+                { v: mineral.name, s: 'text' },
+                integerCell(mineral.id),
+                integerCell(mineral.qty),
+                numberCell(mineral.buy),
+                numberCell(mineral.sell),
+                numberCell(mineral.split),
+                numberCell(mineral.buyTotal),
+                numberCell(mineral.sellTotal),
+                numberCell(mineral.splitTotal)
+            ]);
         }
-        lines.push('  </minerals>');
 
-        lines.push('  <totals>');
-        pushNumber(lines, 'buy', data.totals.buy, 4);
-        pushNumber(lines, 'sell', data.totals.sell, 4);
-        pushNumber(lines, 'split', data.totals.split, 4);
-        lines.push('  </totals>');
-
-        lines.push('  <comparison>');
-        lines.push('    <option name="sellRawOre">');
-        pushNumber(lines, 'buy', data.comparison.raw.buy, 6);
-        pushNumber(lines, 'sell', data.comparison.raw.sell, 6);
-        pushNumber(lines, 'split', data.comparison.raw.split, 6);
-        lines.push('    </option>');
-        lines.push('    <option name="refine">');
-        pushNumber(lines, 'buy', data.comparison.refined.buy, 6);
-        pushNumber(lines, 'sell', data.comparison.refined.sell, 6);
-        pushNumber(lines, 'split', data.comparison.refined.split, 6);
-        lines.push('    </option>');
-        lines.push('    <difference>');
-        pushNumber(lines, 'buy', data.comparison.difference.buy, 6);
-        pushNumber(lines, 'sell', data.comparison.difference.sell, 6);
-        pushNumber(lines, 'split', data.comparison.difference.split, 6);
-        lines.push('    </difference>');
-        lines.push('    <missingPrices ' +
-            `oreBuy="${data.comparison.missingOre.buy}" oreSell="${data.comparison.missingOre.sell}" oreSplit="${data.comparison.missingOre.split}" ` +
-            `mineralBuy="${data.comparison.missingMineral.buy}" mineralSell="${data.comparison.missingMineral.sell}" mineralSplit="${data.comparison.missingMineral.split}"/>`);
-        lines.push('  </comparison>');
-
-        lines.push(`  <oreBreakdown count="${data.breakdown.length}">`);
+        const oreHeaders = [
+            'Ore', 'Type ID', 'Qty', 'Batches', 'Refined', 'Leftover',
+            'Best Buy', 'Best Sell', 'Split', 'Minerals Produced'
+        ];
+        const oreRows = [headerRow(oreHeaders)];
         for (const row of data.breakdown) {
-            lines.push(`    <ore typeId="${escapeXml(row.ore.id)}" name="${escapeXml(row.ore.name)}" ` +
-                `quantity="${plainInteger(row.qty)}" batches="${plainInteger(row.batches)}" ` +
-                `refined="${plainInteger(row.refined)}" leftover="${plainInteger(row.leftover)}">`);
-            if (row.price) {
-                pushNumber(lines, 'bestBuy', row.price.buy, 6);
-                pushNumber(lines, 'bestSell', row.price.sell, 6);
-                pushNumber(lines, 'split', row.price.split, 6);
-            }
-            if (row.outputs.length) {
-                lines.push('      <minerals>');
-                for (const output of row.outputs) {
-                    lines.push(`        <mineral typeId="${escapeXml(output.id)}" name="${escapeXml(output.name)}" quantity="${plainInteger(output.qty)}"/>`);
-                }
-                lines.push('      </minerals>');
-            }
-            lines.push('    </ore>');
+            const output = row.outputs.length
+                ? row.outputs.map((mineral) => `${textInteger(mineral.qty)} ${mineral.name}`).join('; ')
+                : 'not enough for a full batch';
+            oreRows.push([
+                { v: row.ore.name, s: 'text' },
+                integerCell(row.ore.id),
+                integerCell(row.qty),
+                integerCell(row.batches),
+                integerCell(row.refined),
+                integerCell(row.leftover),
+                numberCell(row.price && row.price.buy),
+                numberCell(row.price && row.price.sell),
+                numberCell(row.price && row.price.split),
+                { v: output, s: 'wrap' }
+            ]);
         }
-        lines.push('  </oreBreakdown>');
 
-        if (!data.unmatched.length) {
-            lines.push('  <unmatched count="0"/>');
-        } else {
-            lines.push(`  <unmatched count="${data.unmatched.length}">`);
+        const sheets = [
+            { name: 'Summary', columns: [30, 24, 18, 14], rows: summary },
+            { name: 'Minerals', columns: [26, 11, 12, 14, 14, 12, 16, 16, 16], rows: mineralRows, freezeRows: 1, autoFilter: true },
+            { name: 'Ore Breakdown', columns: [30, 11, 10, 10, 10, 10, 14, 14, 12, 48], rows: oreRows, freezeRows: 1, autoFilter: true }
+        ];
+
+        if (data.unmatched.length) {
+            const unmatchedRows = [headerRow(['Raw ore', 'Qty'])];
             for (const row of data.unmatched) {
-                lines.push(`    <ore raw="${escapeXml(row.raw)}" quantity="${plainInteger(row.qty)}"/>`);
+                unmatchedRows.push([{ v: row.raw, s: 'text' }, integerCell(row.qty)]);
             }
-            lines.push('  </unmatched>');
+            sheets.push({
+                name: 'Unmatched Ore',
+                columns: [44, 10],
+                rows: unmatchedRows,
+                freezeRows: 1,
+                autoFilter: true
+            });
         }
 
-        lines.push('</rustyMining>');
-        return lines.join('\n') + '\n';
+        return sheets;
     }
 
     function buildMiningTxt(data) {
@@ -605,105 +687,122 @@
         return 'not found in the item database';
     }
 
-    function recycleReasonCode(reason) {
-        if (reason === 'partial') return 'belowOneBatch';
-        if (reason === 'cannot') return 'cannotReprocess';
-        return 'notFound';
-    }
+    function buildRecycleSheets(data) {
+        const summary = [];
+        summary.push([{ v: 'RustyRecycle - EVE Online Loot Recycle', s: 'title' }]);
+        summary.push([{ v: 'Generated', s: 'bold' }, { v: utcText(data.generatedIso), s: 'text' }]);
+        summary.push([{ v: 'Source', s: 'bold' }, { v: SOURCE_URL, s: 'text' }]);
+        summary.push([{ v: 'Trade hub', s: 'bold' }, { v: data.hubLabel, s: 'text' }]);
+        summary.push([{ v: 'Efficiency', s: 'bold' }, { v: data.efficiency, s: 'percent' }]);
+        summary.push([]);
+        summary.push([{ v: 'Recycled Items', s: 'section' }]);
+        summary.push([{ v: 'Items', s: 'bold' }, integerCell(data.counts.totalItems)]);
+        summary.push([{ v: 'Item types', s: 'bold' }, integerCell(data.counts.itemTypes)]);
+        summary.push([{ v: 'Batches', s: 'bold' }, integerCell(data.counts.totalBatches)]);
+        summary.push([{ v: 'Leftover items', s: 'bold' }, integerCell(data.counts.leftoverItems)]);
+        summary.push([{ v: 'Mineral types', s: 'bold' }, integerCell(data.counts.mineralTypes)]);
+        summary.push([]);
+        summary.push([{ v: 'Recycled Totals', s: 'section' }]);
+        summary.push([{ v: 'Basis', s: 'header' }, { v: 'ISK', s: 'header' }]);
+        summary.push([{ v: 'Buy', s: 'bold' }, numberCell(data.totals.buy, 'totalNumber')]);
+        summary.push([{ v: 'Sell', s: 'bold' }, numberCell(data.totals.sell, 'totalNumber')]);
+        summary.push([{ v: 'Split', s: 'bold' }, numberCell(data.totals.split, 'totalNumber')]);
+        summary.push([]);
+        summary.push([{ v: 'Sell Loot vs Recycle', s: 'section' }]);
+        summary.push([
+            { v: 'Option', s: 'header' },
+            { v: 'Buy', s: 'header' },
+            { v: 'Sell', s: 'header' },
+            { v: 'Split', s: 'header' }
+        ]);
+        const comparisonRows = [
+            ['Sell loot as-is', data.comparison.sellLoot],
+            ['Recycle into minerals', data.comparison.recycle],
+            ['Best per item', data.comparison.bestPerItem]
+        ];
+        for (const [label, values] of comparisonRows) {
+            summary.push([
+                { v: label, s: 'bold' },
+                numberCell(values.buy),
+                numberCell(values.sell),
+                numberCell(values.split)
+            ]);
+        }
 
-    function buildRecycleXml(data) {
-        const lines = [];
-        lines.push('<?xml version="1.0" encoding="UTF-8"?>');
-        lines.push(`<rustyRecycle version="1.0" generated="${escapeXml(data.generatedIso)}" currency="ISK" source="${escapeXml(SOURCE_URL)}">`);
-        lines.push('  <parameters>');
-        lines.push(`    <tradeHub regionId="${escapeXml(data.region)}">${escapeXml(data.hubLabel)}</tradeHub>`);
-        lines.push(`    <efficiencyPercent>${percentPlain(data.efficiency)}</efficiencyPercent>`);
-        lines.push('  </parameters>');
-
-        lines.push('  <summary>');
-        pushInteger(lines, 'itemsRecycled', data.counts.totalItems, 4);
-        pushInteger(lines, 'batches', data.counts.totalBatches, 4);
-        pushInteger(lines, 'leftoverItems', data.counts.leftoverItems, 4);
-        pushInteger(lines, 'itemTypes', data.counts.itemTypes, 4);
-        pushInteger(lines, 'mineralTypes', data.counts.mineralTypes, 4);
-        lines.push('  </summary>');
-
-        lines.push(`  <minerals count="${data.minerals.length}">`);
+        const mineralHeaders = ['Mineral', 'Type ID', 'Qty', 'Best Buy', 'Best Sell', 'Split', 'Buy Total', 'Sell Total', 'Split Total'];
+        const mineralRows = [headerRow(mineralHeaders)];
         for (const mineral of data.minerals) {
-            lines.push(`    <mineral typeId="${escapeXml(mineral.id)}" name="${escapeXml(mineral.name)}" quantity="${plainInteger(mineral.qty)}">`);
-            pushNumber(lines, 'bestBuy', mineral.buy, 6);
-            pushNumber(lines, 'bestSell', mineral.sell, 6);
-            pushNumber(lines, 'split', mineral.split, 6);
-            pushNumber(lines, 'buyTotal', mineral.buyTotal, 6);
-            pushNumber(lines, 'sellTotal', mineral.sellTotal, 6);
-            pushNumber(lines, 'splitTotal', mineral.splitTotal, 6);
-            lines.push('    </mineral>');
+            mineralRows.push([
+                { v: mineral.name, s: 'text' },
+                integerCell(mineral.id),
+                integerCell(mineral.qty),
+                numberCell(mineral.buy),
+                numberCell(mineral.sell),
+                numberCell(mineral.split),
+                numberCell(mineral.buyTotal),
+                numberCell(mineral.sellTotal),
+                numberCell(mineral.splitTotal)
+            ]);
         }
-        lines.push('  </minerals>');
 
-        lines.push(`  <items count="${data.items.length}">`);
+        const itemHeaders = [
+            'Item', 'Type ID', 'Qty', 'Portion Size', 'Batches', 'Leftover',
+            'Best Buy', 'Best Sell', 'Split',
+            'Sell Value Buy', 'Sell Value Sell', 'Sell Value Split',
+            'Recycle Value Buy', 'Recycle Value Sell', 'Recycle Value Split',
+            'Minerals Produced', 'Missing Prices'
+        ];
+        const itemRows = [headerRow(itemHeaders)];
         for (const item of data.items) {
-            lines.push(`    <item typeId="${escapeXml(item.typeId)}" name="${escapeXml(item.name)}" ` +
-                `quantity="${plainInteger(item.quantity)}" portionSize="${plainInteger(item.portionSize)}" ` +
-                `batches="${plainInteger(item.batches)}" leftover="${plainInteger(item.leftover)}"` +
-                (item.missing ? ' missingPrices="true"' : '') + '>');
-            pushNumber(lines, 'bestBuy', item.bestBuy, 6);
-            pushNumber(lines, 'bestSell', item.bestSell, 6);
-            pushNumber(lines, 'split', item.split, 6);
-            lines.push('      <sellValue>');
-            pushNumber(lines, 'buy', item.sellValue.buy, 8);
-            pushNumber(lines, 'sell', item.sellValue.sell, 8);
-            pushNumber(lines, 'split', item.sellValue.split, 8);
-            lines.push('      </sellValue>');
-            lines.push('      <recycleValue>');
-            pushNumber(lines, 'buy', item.recycleValue.buy, 8);
-            pushNumber(lines, 'sell', item.recycleValue.sell, 8);
-            pushNumber(lines, 'split', item.recycleValue.split, 8);
-            lines.push('      </recycleValue>');
-            if (item.minerals.length) {
-                lines.push('      <minerals>');
-                for (const mineral of item.minerals) {
-                    lines.push(`        <mineral typeId="${escapeXml(mineral.id)}" name="${escapeXml(mineral.name)}" quantity="${plainInteger(mineral.qty)}"/>`);
-                }
-                lines.push('      </minerals>');
-            }
-            lines.push('    </item>');
+            const minerals = item.minerals.length
+                ? item.minerals.map((mineral) => `${textInteger(mineral.qty)} ${mineral.name}`).join('; ')
+                : '';
+            itemRows.push([
+                { v: item.name, s: 'text' },
+                integerCell(item.typeId),
+                integerCell(item.quantity),
+                integerCell(item.portionSize),
+                integerCell(item.batches),
+                integerCell(item.leftover),
+                numberCell(item.bestBuy),
+                numberCell(item.bestSell),
+                numberCell(item.split),
+                numberCell(item.sellValue.buy),
+                numberCell(item.sellValue.sell),
+                numberCell(item.sellValue.split),
+                numberCell(item.recycleValue.buy),
+                numberCell(item.recycleValue.sell),
+                numberCell(item.recycleValue.split),
+                textCell(minerals, 'wrap'),
+                textCell(item.missing ? 'Incomplete' : '')
+            ]);
         }
-        lines.push('  </items>');
 
-        lines.push('  <totals>');
-        pushNumber(lines, 'buy', data.totals.buy, 4);
-        pushNumber(lines, 'sell', data.totals.sell, 4);
-        pushNumber(lines, 'split', data.totals.split, 4);
-        lines.push('  </totals>');
+        const sheets = [
+            { name: 'Summary', columns: [30, 24, 18, 14], rows: summary },
+            { name: 'Minerals', columns: [26, 11, 12, 14, 14, 12, 16, 16, 16], rows: mineralRows, freezeRows: 1, autoFilter: true },
+            { name: 'Items', columns: [32, 11, 9, 11, 9, 9, 12, 12, 10, 14, 14, 14, 16, 16, 16, 48, 12], rows: itemRows, freezeRows: 1, autoFilter: true }
+        ];
 
-        const comparisonOption = (name, values) => {
-            lines.push(`    <option name="${name}" missingItems="${values.missing || 0}">`);
-            pushNumber(lines, 'buy', values.buy, 6);
-            pushNumber(lines, 'sell', values.sell, 6);
-            pushNumber(lines, 'split', values.split, 6);
-            lines.push('    </option>');
-        };
-
-        lines.push('  <comparison>');
-        comparisonOption('sellLoot', data.comparison.sellLoot);
-        comparisonOption('recycle', data.comparison.recycle);
-        comparisonOption('bestPerItem', data.comparison.bestPerItem);
-        lines.push('  </comparison>');
-
-        if (!data.notRecycled.length) {
-            lines.push('  <notRecycled count="0"/>');
-        } else {
-            lines.push(`  <notRecycled count="${data.notRecycled.length}">`);
+        if (data.notRecycled.length) {
+            const notRecycledRows = [headerRow(['Item', 'Qty', 'Reason'])];
             for (const row of data.notRecycled) {
-                lines.push(`    <item name="${escapeXml(row.name)}" quantity="${plainInteger(row.quantity)}" ` +
-                    `reason="${recycleReasonCode(row.reason)}"/>`);
+                notRecycledRows.push([
+                    { v: row.name, s: 'text' },
+                    integerCell(row.quantity),
+                    { v: recycleReasonText(row.reason), s: 'text' }
+                ]);
             }
-            lines.push('  </notRecycled>');
+            sheets.push({
+                name: 'Not Recycled',
+                columns: [40, 10, 34],
+                rows: notRecycledRows,
+                freezeRows: 1,
+                autoFilter: true
+            });
         }
 
-        lines.push('</rustyRecycle>');
-        return lines.join('\n') + '\n';
+        return sheets;
     }
 
     function buildRecycleTxt(data) {
@@ -813,28 +912,51 @@
 
         const prefix = kind === 'appraisal' ? 'rustyappraisal' : `rusty${kind}`;
         const base = filenameBase(prefix, data.region, data.generatedIso);
-        const isXml = format === 'xml';
-        const content = kind === 'appraisal'
-            ? (isXml ? buildAppraisalXml(data) : buildAppraisalTxt(data))
-            : kind === 'mining'
-                ? (isXml ? buildMiningXml(data) : buildMiningTxt(data))
-                : (isXml ? buildRecycleXml(data) : buildRecycleTxt(data));
+        const isXlsx = format === 'xlsx';
+        let content;
+        let extension;
+        let mime;
 
-        downloadFile(
-            `${base}.${isXml ? 'xml' : 'txt'}`,
-            content,
-            isXml ? 'application/xml;charset=utf-8' : 'text/plain;charset=utf-8'
-        );
-        notify(`Results exported as ${isXml ? 'XML' : 'TXT'}`, 'success');
+        if (isXlsx) {
+            if (!window.RustyXlsx || typeof window.RustyXlsx.build !== 'function') {
+                notify('Excel export is unavailable. Please refresh the page.', 'error');
+                return;
+            }
+            const sheets = kind === 'appraisal'
+                ? buildAppraisalSheets(data)
+                : kind === 'mining'
+                    ? buildMiningSheets(data)
+                    : buildRecycleSheets(data);
+            try {
+                content = window.RustyXlsx.build(sheets);
+            } catch (error) {
+                console.error('Excel export failed:', error);
+                notify('Excel export failed. Please try the TXT export.', 'error');
+                return;
+            }
+            extension = 'xlsx';
+            mime = window.RustyXlsx.MIME;
+        } else {
+            content = kind === 'appraisal'
+                ? buildAppraisalTxt(data)
+                : kind === 'mining'
+                    ? buildMiningTxt(data)
+                    : buildRecycleTxt(data);
+            extension = 'txt';
+            mime = 'text/plain;charset=utf-8';
+        }
+
+        downloadFile(`${base}.${extension}`, content, mime);
+        notify(`Results exported as ${isXlsx ? 'XLSX' : 'TXT'}`, 'success');
     }
 
     document.addEventListener('DOMContentLoaded', () => {
         const bindings = [
-            ['exportAppraisalXmlBtn', () => exportResults('appraisal', 'xml')],
+            ['exportAppraisalXlsxBtn', () => exportResults('appraisal', 'xlsx')],
             ['exportAppraisalTxtBtn', () => exportResults('appraisal', 'txt')],
-            ['exportMiningXmlBtn', () => exportResults('mining', 'xml')],
+            ['exportMiningXlsxBtn', () => exportResults('mining', 'xlsx')],
             ['exportMiningTxtBtn', () => exportResults('mining', 'txt')],
-            ['exportRecycleXmlBtn', () => exportResults('recycle', 'xml')],
+            ['exportRecycleXlsxBtn', () => exportResults('recycle', 'xlsx')],
             ['exportRecycleTxtBtn', () => exportResults('recycle', 'txt')]
         ];
 

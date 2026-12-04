@@ -554,6 +554,10 @@ function getActiveValueMode() {
     return active ? active.dataset.value : 'buy';
 }
 
+function getPriceView() {
+    return priceView;
+}
+
 // ---- Percentage rate (e.g. 90% buyback) ----
 function getRate() {
     const input = document.getElementById('rateInput');

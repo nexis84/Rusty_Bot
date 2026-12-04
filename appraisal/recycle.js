@@ -367,7 +367,7 @@
     }
 
     function setRecycleActionsEnabled(enabled) {
-        for (const id of ['copyRecycleBtn', 'shareRecycleBtn', 'exportRecycleXmlBtn', 'exportRecycleTxtBtn']) {
+        for (const id of ['copyRecycleBtn', 'shareRecycleBtn', 'exportRecycleXlsxBtn', 'exportRecycleTxtBtn']) {
             const button = el(id);
             if (button) button.disabled = !enabled;
         }

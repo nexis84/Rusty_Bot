@@ -332,7 +332,7 @@
     }
 
     function setMiningActionsEnabled(enabled) {
-        for (const id of ['copyMiningBtn', 'shareMiningBtn', 'exportMiningXmlBtn', 'exportMiningTxtBtn']) {
+        for (const id of ['copyMiningBtn', 'shareMiningBtn', 'exportMiningXlsxBtn', 'exportMiningTxtBtn']) {
             const button = el(id);
             if (button) button.disabled = !enabled;
         }
