@@ -294,6 +294,7 @@
     var missionType = infoValue(info, 'Mission type') || 'Encounter';
     var spaceType = infoValue(info, 'Space type') || '';
     var blitz = infoValue(info, 'Blitz');
+    var burnerBlitz = !!(window.RustyBlitzTags && window.RustyBlitzTags.hasPage(page));
     var steps = blitz ? [] : collectPocketSteps(detail.pockets, 3);
     if (!blitz && !steps.length && detail.tips) steps = [truncate(detail.tips, 250)];
 
@@ -319,11 +320,12 @@
         ['Web / scramble', infoValue(info, 'Web/Scramble')],
         ['Recommended ships', infoValue(info, 'Recommended ship classes')]
       ],
-      blitzLabel: blitz ? 'Blitz' : 'Quick route',
+      blitzLabel: burnerBlitz ? 'Burner Blitz route' : (blitz ? 'Blitz' : 'Quick route'),
       blitzText: blitz,
       blitzSteps: steps,
       emptyText: 'No blitz notes for this mission yet. Open the full guide for the walkthrough.',
       copyText: blitz || (steps.length ? steps.join(' ') : ''),
+      burnerBlitz: burnerBlitz,
       href: page ? '#missions/detail/' + encodeURIComponent(level) + '/' + encodeURIComponent(page) : '#missions',
       linkLabel: 'Open full mission guide',
       wikiHref: page ? wikiUrl(page) : '',
@@ -434,7 +436,12 @@
 
     var html = '<article class="scan-match">';
     html += '<div class="scan-match-top">';
+    html += '<div class="scan-match-badges">';
+    if (view.burnerBlitz) {
+      html += '<span class="scan-burner-blitz"><i class="fa-solid fa-bolt" aria-hidden="true"></i> Burner Blitz</span>';
+    }
     html += '<span class="scan-kind scan-kind-' + esc(result.kind) + '">' + esc(kindLabel(result.kind)) + '</span>';
+    html += '</div>';
     html += '<span class="scan-confidence ' + confidence.cls + '">' + esc(confidence.text) + '</span>';
     html += '</div>';
     html += '<h3 class="scan-match-title">' + esc(view.title) + '</h3>';

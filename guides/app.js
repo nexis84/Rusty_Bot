@@ -352,6 +352,14 @@
     return null;
   }
 
+  function isBurnerBlitzPage(pageName) {
+    return !!(window.RustyBlitzTags && window.RustyBlitzTags.hasPage(pageName));
+  }
+
+  function isBurnerBlitzMission(mission) {
+    return !!(window.RustyBlitzTags && window.RustyBlitzTags.hasMissionDetails(mission));
+  }
+
   function showLoading(v) {
     $('#loadingIndicator').style.display = v ? 'block' : 'none';
   }
@@ -388,7 +396,8 @@
     if (query) {
       filtered = filtered.filter(m =>
         m.name.toLowerCase().includes(query) ||
-        (m.faction || '').toLowerCase().includes(query)
+        (m.faction || '').toLowerCase().includes(query) ||
+        (isBurnerBlitzMission(m) && 'burner blitz'.includes(query))
       );
     }
 
@@ -421,6 +430,13 @@
     const nameEl = document.createElement('div');
     nameEl.className = 'mission-name';
     nameEl.textContent = mission.name;
+    if (isBurnerBlitzMission(mission)) {
+      const tag = document.createElement('span');
+      tag.className = 'burner-blitz-tag';
+      tag.title = 'Known level 4 Burner Blitz mission';
+      tag.innerHTML = '<i class="fa-solid fa-bolt" aria-hidden="true"></i> Burner Blitz';
+      nameEl.appendChild(tag);
+    }
     row.appendChild(nameEl);
 
     const factionEl = document.createElement('div');
@@ -643,6 +659,15 @@
       source,
       profileTitle: 'Mission profile',
     });
+
+    if (isBurnerBlitzPage(pageName)) {
+      const tag = document.createElement('span');
+      tag.className = 'burner-blitz-tag burner-blitz-tag-detail';
+      tag.title = 'Known level 4 Burner Blitz mission';
+      tag.innerHTML = '<i class="fa-solid fa-bolt" aria-hidden="true"></i> Burner Blitz';
+      const titleEl = container.querySelector('.sd-title');
+      if (titleEl) titleEl.insertAdjacentElement('afterend', tag);
+    }
   }
 
   function showMissionList() {
