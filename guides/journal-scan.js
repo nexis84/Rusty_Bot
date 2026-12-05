@@ -193,6 +193,73 @@
     }).slice(0, 2);
   }
 
+  function extractBurnerShips(entry) {
+    var shipDamage = (entry && entry.shipDamage) || {};
+    var damageKeys = Object.keys(shipDamage).sort(function (a, b) {
+      return b.length - a.length;
+    });
+    var ships = [];
+    var byShip = Object.create(null);
+
+    ((entry && entry.npcTables) || []).forEach(function (table) {
+      var rows = (table && table.rows) || [];
+      var waveTable = rows.some(function (row) {
+        return /^wave\b/i.test(cleanLine((row || []).join(' ')));
+      });
+
+      rows.forEach(function (row) {
+        var text = cleanLine((row || []).join(' '));
+        var match = text.match(/^(\d+)\s*x\s+(.+)$/i);
+        if (!match || !/\bburner\b/i.test(text) || /acceleration gate/i.test(text)) return;
+
+        var count = parseInt(match[1], 10);
+        var rest = match[2].trim();
+        var damageKey = '';
+
+        for (var i = 0; i < damageKeys.length; i++) {
+          if (rest.toLowerCase().indexOf(damageKeys[i].toLowerCase()) !== -1) {
+            damageKey = damageKeys[i];
+            break;
+          }
+        }
+
+        var type = '';
+        var ship = rest;
+        if (damageKey) {
+          var keyIndex = rest.toLowerCase().indexOf(damageKey.toLowerCase());
+          type = rest.slice(0, keyIndex).trim();
+          ship = rest.slice(keyIndex).trim();
+        } else {
+          var burnerIndex = rest.toLowerCase().indexOf('burner');
+          if (burnerIndex > 0) {
+            type = rest.slice(0, burnerIndex).trim();
+            ship = rest.slice(burnerIndex).trim();
+          }
+        }
+
+        var key = (type + '|' + ship).toLowerCase();
+        var existing = byShip[key];
+        if (existing) {
+          existing.count = waveTable
+            ? Math.max(existing.count, count)
+            : existing.count + count;
+          return;
+        }
+
+        var item = {
+          count: count,
+          type: type,
+          ship: ship,
+          damage: formatDamage(shipDamage[damageKey] || '')
+        };
+        byShip[key] = item;
+        ships.push(item);
+      });
+    });
+
+    return ships;
+  }
+
   function kindLabel(kind) {
     if (kind === 'burner') return 'Anomic / burner match';
     if (kind === 'anomaly') return 'Anomaly match';
@@ -268,6 +335,21 @@
     }).join('') + '</div>';
   }
 
+  function shipsHtml(ships) {
+    if (!ships || !ships.length) return '';
+    var rows = ships.map(function (ship) {
+      var label = (ship.count ? ship.count + ' \u00d7 ' : '') +
+        (ship.type ? ship.type + ' ' : '') + ship.ship;
+      return '<div class="scan-ship">' +
+        '<span class="scan-ship-label">' + esc(label) + '</span>' +
+        (ship.damage ? '<span class="scan-ship-damage">deals ' + esc(ship.damage) + '</span>' : '') +
+        '</div>';
+    }).join('');
+    return '<div class="scan-ships">' +
+      '<h4><i class="fa-solid fa-ship" aria-hidden="true"></i> Ships &amp; damage</h4>' +
+      rows + '</div>';
+  }
+
   function blitzBlock(label, text, steps, emptyText) {
     var html = '<div class="scan-blitz"><h4><i class="fa-solid fa-bolt" aria-hidden="true"></i> ' + esc(label) + '</h4>';
     if (text) {
@@ -341,14 +423,23 @@
     var best = formatDamage(entry.bestDamageToDeal);
     var resist = formatDamage(entry.damageToResist);
     var shipDamage = entry.shipDamage || {};
+    var ships = extractBurnerShips(entry);
     var steps = [];
+
+    if (!ships.length) {
+      ships = Object.keys(shipDamage).map(function (ship) {
+        return { count: 0, type: '', ship: ship, damage: formatDamage(shipDamage[ship]) };
+      });
+    }
 
     if (best) {
       steps.push('Deal ' + best + ' damage' + (resist ? ' and tank ' + resist : '') + '.');
     }
-    Object.keys(shipDamage).forEach(function (ship) {
-      steps.push(ship + ' deals ' + formatDamage(shipDamage[ship]) + '.');
-    });
+    if (!ships.length) {
+      Object.keys(shipDamage).forEach(function (ship) {
+        steps.push(ship + ' deals ' + formatDamage(shipDamage[ship]) + '.');
+      });
+    }
     extractBurnerTips(entry).forEach(function (tip) {
       steps.push(tip);
     });
@@ -372,6 +463,7 @@
         ['Ship restriction', restrict],
         ['Mission type', 'Encounter']
       ],
+      ships: ships,
       blitzLabel: 'How to run it',
       blitzText: '',
       blitzSteps: steps,
@@ -448,6 +540,7 @@
     html += '<p class="scan-match-meta">' + esc(view.meta) + '</p>';
     html += chipsHtml(view.chips);
     html += factsHtml(view.facts);
+    html += shipsHtml(view.ships);
     html += blitzBlock(view.blitzLabel, view.blitzText, view.blitzSteps, view.emptyText);
     html += '<div class="scan-match-actions">';
     html += '<a class="sd-btn sd-btn-primary" href="' + esc(view.href) + '" data-scan-nav>' +

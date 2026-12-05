@@ -1644,6 +1644,50 @@ body.scan-open {
   text-align: right;
 }
 
+.scan-ships {
+  border: 1px solid var(--secondary-color);
+  border-radius: 6px;
+  background: var(--primary-color);
+  padding: 10px 12px;
+  margin-bottom: 14px;
+}
+
+.scan-ships h4 {
+  margin: 0 0 4px;
+  color: var(--accent-color);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.scan-ships h4 i {
+  margin-right: 4px;
+}
+
+.scan-ship {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 5px 0;
+  font-size: 0.86rem;
+}
+
+.scan-ship + .scan-ship {
+  border-top: 1px solid #252525;
+}
+
+.scan-ship-label {
+  color: var(--text-color);
+}
+
+.scan-ship-damage {
+  color: var(--accent-color);
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+
 .scan-blitz {
   border-left: 3px solid var(--accent-color);
   background: #1c1b10;
@@ -1966,6 +2010,14 @@ body.scan-open {
   }
   .scan-facts {
     grid-template-columns: 1fr;
+  }
+  .scan-ship {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .scan-ship-damage {
+    text-align: left;
+    white-space: normal;
   }
   .scan-launch-btn {
     width: 100%;
