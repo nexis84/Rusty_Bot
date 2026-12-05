@@ -1367,6 +1367,10 @@ body.scan-open {
   border-color: var(--accent-color-hover);
 }
 
+.scan-pick-btn[hidden] {
+  display: none;
+}
+
 .scan-capture-btn {
   display: inline-flex;
   align-items: center;
