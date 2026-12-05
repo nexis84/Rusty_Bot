@@ -337,9 +337,26 @@
       buildBurnerContext(entry, contextParts);
       var baseName = entry.name.replace(/\s*\([^)]*\)\s*$/, '').trim();
       var variants = [makeVariant(entry.name, 1)];
+      var variantKeys = Object.create(null);
+      variantKeys[normalize(entry.name)] = true;
       if (baseName && normalize(baseName) !== normalize(entry.name)) {
         variants.push(makeVariant(baseName, 0.8));
+        variantKeys[normalize(baseName)] = true;
       }
+
+      // Anomic objectives name the target ship ("Destroy the Vengeance")
+      // rather than the mission. Keep those names for anomic-scored matches.
+      var targetVariants = [];
+      Object.keys(entry.shipDamage || {}).forEach(function (ship) {
+        var target = String(ship || '')
+          .replace(/^Burner\s+/i, '')
+          .replace(/^Escort\s+/i, '')
+          .trim();
+        var targetKey = normalize(target);
+        if (!target || targetKey.length < 4 || variantKeys[targetKey]) return;
+        variantKeys[targetKey] = true;
+        targetVariants.push(makeVariant(target, 0.92));
+      });
 
       candidates.push({
         kind: 'burner',
@@ -351,7 +368,8 @@
         contextTokens: capContext(filterContextTokens(
           uniqueTokens(contextParts.join(' ')), entry.name, entry.faction
         )),
-        variants: variants
+        variants: variants,
+        targetVariants: targetVariants
       });
     });
 
@@ -452,6 +470,14 @@
     return best;
   }
 
+  function scoreTargets(candidate, norm, lines, tokenSet) {
+    var best = 0;
+    (candidate.targetVariants || []).forEach(function (variant) {
+      best = Math.max(best, scoreVariant(variant, norm, lines, tokenSet));
+    });
+    return best;
+  }
+
   function firstPhrasePosition(norm, candidate) {
     var best = Infinity;
     var padded = ' ' + norm + ' ';
@@ -525,19 +551,28 @@
     var detectedLevel = detectLevel(text);
     var mode = options.mode === 'anomaly' ? 'anomaly' : 'mission';
     var limit = options.limit || 10;
+    // Mission journals/agent windows for anomic missions say "Anomic Team
+    // Objectives" or "Anomic Agent" and name the target ship in the objective.
+    var anomicSignal = /\banomic\b/.test(norm) || /\bburner\b/.test(norm);
     var scored = [];
 
     index.candidates.forEach(function (candidate) {
       var nameScore = scoreName(candidate, norm, lines, tokenSet);
+      var targetScore = anomicSignal && candidate.kind === 'burner'
+        ? scoreTargets(candidate, norm, lines, tokenSet)
+        : 0;
+      var targetMatch = targetScore >= 50;
+      if (targetMatch) nameScore = Math.max(nameScore, targetScore);
       if (nameScore < 28) return;
       var contextScore = scoreContext(candidate, norm, tokenSet);
       var boost = 0;
       if (mode === 'mission') {
         if (candidate.kind === 'mission') boost = 6;
-        else if (candidate.kind === 'burner') boost = 4;
+        else if (candidate.kind === 'burner') boost = anomicSignal ? 40 : 4;
       } else if (candidate.kind === 'anomaly') {
         boost = 8;
       }
+      if (targetMatch) boost += 25;
       var total = nameScore + contextScore + boost;
       if (total < 45) return;
       scored.push({
