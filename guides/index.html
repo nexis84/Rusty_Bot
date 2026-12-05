@@ -8,7 +8,7 @@
   <meta http-equiv="Expires" content="0">
   <title>EVE Online Missions &amp; Anomalies Guide | RustyBot</title>
   <link rel="stylesheet" href="../Style.css">
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
   <link rel="stylesheet" href="site-detail.css?v=7">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -442,8 +442,18 @@
         <div class="scan-drop" id="scanDrop">
           <input type="file" id="scanFileInput" accept="image/*" hidden>
           <i class="fa-solid fa-camera-retro" aria-hidden="true"></i>
-          <p id="scanDropHint">Drop a mission journal screenshot here, or choose an image. Win+Shift+S then Ctrl+V also works.</p>
-          <button type="button" class="scan-pick-btn" id="scanPickBtn">Choose screenshot</button>
+          <p id="scanDropHint">Capture the EVE client, drop a screenshot here, or choose an image. Win+Shift+S then Ctrl+V also works.</p>
+          <div class="scan-drop-actions">
+            <button type="button" class="scan-pick-btn scan-capture-btn" id="scanCaptureBtn">
+              <i class="fa-solid fa-camera" aria-hidden="true"></i> Capture EVE client
+            </button>
+            <button type="button" class="scan-pick-btn scan-pick-btn-secondary" id="scanPickBtn">Choose screenshot</button>
+          </div>
+          <p class="scan-capture-tip" id="scanCaptureTip">
+            <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+            <span>In EVE, open your Mission Journal &mdash; or ask an agent and click <strong>Request Mission</strong> &mdash;
+            then press <strong>Capture EVE client</strong> and pick the EVE window. The screenshot is scanned automatically.</span>
+          </p>
           <p class="scan-privacy">The screenshot is only read in your browser. Nothing is uploaded.</p>
         </div>
 
@@ -468,7 +478,7 @@
   </div>
 
   <script src="scan-matcher.js?v=1"></script>
-  <script src="journal-scan.js?v=1"></script>
+  <script src="journal-scan.js?v=2"></script>
   <script src="fw-incursions.js?v=2"></script>
   <script src="app.js?v=10"></script>
 </body>

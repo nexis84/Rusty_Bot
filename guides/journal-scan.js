@@ -12,6 +12,8 @@
   var index = null;
   var scanWorker = null;
   var busy = false;
+  var capturing = false;
+  var captureStream = null;
   var mode = 'mission';
   var lastResults = [];
   var activeResult = 0;
@@ -534,6 +536,152 @@
     }, delay || 3500);
   }
 
+  function stopCaptureStream() {
+    if (!captureStream) return;
+    var stream = captureStream;
+    captureStream = null;
+    stream.getTracks().forEach(function (track) {
+      try { track.stop(); } catch (error) { /* ignore */ }
+    });
+  }
+
+  function captureFrame(stream) {
+    return new Promise(function (resolve, reject) {
+      var video = document.createElement('video');
+      var settled = false;
+      var frameTimer = null;
+      var timeout = window.setTimeout(function () {
+        finish(new Error('The EVE client window did not send a picture. Try the capture again.'));
+      }, 8000);
+
+      function finish(error, file) {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timeout);
+        if (frameTimer) window.clearTimeout(frameTimer);
+        try { video.pause(); } catch (pauseError) { /* ignore */ }
+        video.srcObject = null;
+        if (video.parentNode) video.parentNode.removeChild(video);
+        if (error) reject(error);
+        else resolve(file);
+      }
+
+      function grabFrame() {
+        if (settled) return;
+        try {
+          var width = video.videoWidth;
+          var height = video.videoHeight;
+          if (!width || !height) {
+            finish(new Error('The captured window was empty. Pick the EVE client window and try again.'));
+            return;
+          }
+
+          // Keep the capture a sensible size for fast OCR on 4K displays.
+          var maxSide = 2600;
+          var scale = Math.min(1, maxSide / Math.max(width, height));
+          var canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(width * scale));
+          canvas.height = Math.max(1, Math.round(height * scale));
+          var context = canvas.getContext('2d');
+          context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+          canvas.toBlob(function (blob) {
+            if (!blob) {
+              finish(new Error('Could not save the captured image.'));
+              return;
+            }
+            var file = blob;
+            try {
+              file = new File([blob], 'eve-client-capture.png', { type: 'image/png' });
+            } catch (fileError) { /* Blob is fine for the scanner */ }
+            finish(null, file);
+          }, 'image/png');
+        } catch (error) {
+          finish(error);
+        }
+      }
+
+      video.muted = true;
+      video.playsInline = true;
+      video.setAttribute('playsinline', '');
+      video.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;';
+      video.onerror = function () {
+        finish(new Error('Could not read the captured window.'));
+      };
+
+      document.body.appendChild(video);
+      video.srcObject = stream;
+
+      var playPromise = video.play();
+      Promise.resolve(playPromise).then(function () {
+        if (typeof video.requestVideoFrameCallback === 'function') {
+          video.requestVideoFrameCallback(grabFrame);
+        }
+        // Some browsers never fire the frame callback; grab anyway.
+        frameTimer = window.setTimeout(grabFrame, 400);
+      }).catch(function (error) {
+        finish(error);
+      });
+    });
+  }
+
+  function captureClient() {
+    if (capturing) return;
+    if (busy) {
+      setStatus('Still scanning the last screenshot. Try again in a moment.', true);
+      return;
+    }
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== 'function') {
+      setStatus('One-click capture is not available in this browser. Use Choose screenshot or paste the journal text instead.', false);
+      return;
+    }
+
+    capturing = true;
+    if (statusTimer) {
+      clearTimeout(statusTimer);
+      statusTimer = null;
+    }
+    if (els.capture) {
+      els.capture.disabled = true;
+      els.capture.setAttribute('aria-busy', 'true');
+    }
+    setStatus(mode === 'anomaly'
+      ? 'Pick the EVE client window and press Share. The probe scanner will be captured and scanned automatically.'
+      : 'Pick the EVE client window and press Share. The journal will be captured and scanned automatically.', true);
+
+    navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: { ideal: 10, max: 30 } },
+      audio: false
+    }).then(function (stream) {
+      captureStream = stream;
+      setStatus(mode === 'anomaly' ? 'Probe scanner captured. Reading the screenshot…' : 'Mission journal captured. Reading the screenshot…', true);
+      return captureFrame(stream).then(function (file) {
+        stopCaptureStream();
+        return processImage(file);
+      }, function (error) {
+        stopCaptureStream();
+        throw error;
+      });
+    }).catch(function (error) {
+      stopCaptureStream();
+      var name = error && error.name;
+      if (name === 'NotAllowedError' || name === 'AbortError') {
+        setStatus('Capture cancelled. Press Capture EVE client again when the journal or Request Mission window is open.', false);
+      } else if (name === 'NotFoundError') {
+        setStatus('No capturable window was found. Use Choose screenshot or paste the journal text instead.', false);
+      } else {
+        setStatus('Could not capture the client: ' + (error && error.message ? error.message : String(error)) +
+          ' You can use Choose screenshot instead.', false);
+      }
+    }).then(function () {
+      capturing = false;
+      if (els.capture) {
+        els.capture.disabled = false;
+        els.capture.removeAttribute('aria-busy');
+      }
+    });
+  }
+
   function analyzeText(text) {
     var value = String(text || '').trim();
     if (!value) {
@@ -567,6 +715,12 @@
   }
 
   function clearScan() {
+    stopCaptureStream();
+    capturing = false;
+    if (els.capture) {
+      els.capture.disabled = false;
+      els.capture.removeAttribute('aria-busy');
+    }
     if (previewUrl) {
       URL.revokeObjectURL(previewUrl);
       previewUrl = '';
@@ -601,7 +755,12 @@
         els.text.placeholder = 'Paste probe scan results here, or type an anomaly name. Screenshots work too.';
       }
       if (els.dropHint) {
-        els.dropHint.textContent = 'Drop a probe scanner screenshot here, or choose an image. Win+Shift+S then Ctrl+V also works.';
+        els.dropHint.textContent = 'Capture the EVE client, drop a probe scanner screenshot here, or choose an image. Win+Shift+S then Ctrl+V also works.';
+      }
+      if (els.captureTip) {
+        els.captureTip.innerHTML = '<i class="fa-solid fa-circle-info" aria-hidden="true"></i>' +
+          '<span>In EVE, open your Probe Scanner, then press <strong>Capture EVE client</strong> and pick the EVE window. ' +
+          'The screenshot is scanned automatically.</span>';
       }
     } else {
       els.kicker.textContent = 'Mission journal scanner';
@@ -610,7 +769,12 @@
         els.text.placeholder = 'Paste text from the journal here, or type the mission name. Screenshots work too.';
       }
       if (els.dropHint) {
-        els.dropHint.textContent = 'Drop a mission journal screenshot here, or choose an image. Win+Shift+S then Ctrl+V also works.';
+        els.dropHint.textContent = 'Capture the EVE client, drop a mission journal screenshot here, or choose an image. Win+Shift+S then Ctrl+V also works.';
+      }
+      if (els.captureTip) {
+        els.captureTip.innerHTML = '<i class="fa-solid fa-circle-info" aria-hidden="true"></i>' +
+          '<span>In EVE, open your Mission Journal &mdash; or ask an agent and click <strong>Request Mission</strong> &mdash; ' +
+          'then press <strong>Capture EVE client</strong> and pick the EVE window. The screenshot is scanned automatically.</span>';
       }
     }
   }
@@ -625,12 +789,14 @@
     }
     document.body.classList.add('scan-open');
     window.setTimeout(function () {
-      if (els.pick) els.pick.focus();
+      if (els.capture) els.capture.focus();
+      else if (els.pick) els.pick.focus();
     }, 40);
   }
 
   function close() {
     if (!els.modal) return;
+    stopCaptureStream();
     els.modal.style.display = 'none';
     els.modal.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('scan-open');
@@ -756,7 +922,7 @@
       els.preview.style.display = 'block';
     }
 
-    preprocessImage(file)
+    return preprocessImage(file)
       .then(function (processed) {
         return ensureTesseract().then(function (Tesseract) {
           return getWorker(Tesseract).then(function (worker) {
@@ -802,6 +968,13 @@
     if (els.modal) {
       Array.prototype.forEach.call(els.modal.querySelectorAll('[data-scan-close]'), function (button) {
         button.addEventListener('click', close);
+      });
+    }
+
+    if (els.capture) {
+      els.capture.addEventListener('click', function (event) {
+        event.stopPropagation();
+        captureClient();
       });
     }
 
@@ -898,7 +1071,7 @@
     });
 
     document.addEventListener('paste', function (event) {
-      if (!els.modal || els.modal.style.display === 'none') return;
+      if (!els.modal || els.modal.style.display === 'none' || capturing) return;
       var items = (event.clipboardData && event.clipboardData.items) || [];
       for (var i = 0; i < items.length; i++) {
         if (items[i].type && items[i].type.indexOf('image/') === 0) {
@@ -913,6 +1086,7 @@
     });
 
     window.addEventListener('beforeunload', function () {
+      stopCaptureStream();
       if (scanWorker) {
         try { scanWorker.terminate(); } catch (error) { /* ignore */ }
       }
@@ -940,6 +1114,8 @@
     els.title = $('scanModalTitle');
     els.drop = $('scanDrop');
     els.dropHint = $('scanDropHint');
+    els.capture = $('scanCaptureBtn');
+    els.captureTip = $('scanCaptureTip');
     els.pick = $('scanPickBtn');
     els.file = $('scanFileInput');
     els.text = $('scanTextInput');
