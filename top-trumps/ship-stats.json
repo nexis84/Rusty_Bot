@@ -1,6 +1,6 @@
 {
-  "generated": "2026-11-24",
-  "sdeBuild": "3739102",
+  "generated": "2026-12-08",
+  "sdeBuild": "3798390",
   "stats": {
     "hp": {
       "name": "Structure HP",
@@ -7055,7 +7055,7 @@
       "hp": 2250,
       "armorHP": 750,
       "shieldCapacity": 1500,
-      "maxVelocity": 210,
+      "maxVelocity": 250,
       "capacitorCapacity": 500,
       "mass": 1600000,
       "agility": 3,
@@ -7064,7 +7064,7 @@
       "scanResolution": 630,
       "warpSpeedMultiplier": 4.5,
       "signatureRadius": 80,
-      "maxTargetRange": 42500,
+      "maxTargetRange": 45000,
       "maxLockedTargets": 6,
       "basePrice": 5000000
     },

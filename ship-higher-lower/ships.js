@@ -1,6 +1,6 @@
 // Auto-generated from EVE Online SDE
 // Ships: 430
-// Generated: 2026-11-24
+// Generated: 2026-12-08
 
 const SHIPS = [
   {

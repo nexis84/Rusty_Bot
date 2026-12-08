@@ -271057,5 +271057,125 @@
       "kinetic_resonance": 0.5,
       "explosive_resonance": 0.5
     }
+  },
+  "GRYLA": {
+    "typeID": 98834,
+    "groupName": "Irregular Battleship",
+    "class": "Battleship",
+    "faction": null,
+    "attrs": {
+      "hp": 12000,
+      "maxVelocity": 636,
+      "speed": 7875,
+      "maxRange": 5000,
+      "rechargeRate": 554000,
+      "damageMultiplier": 8,
+      "maxTargetRange": 250000,
+      "emDamage": 0,
+      "explosiveDamage": 0,
+      "kineticDamage": 250,
+      "thermalDamage": 170,
+      "falloff": 10000,
+      "trackingSpeed": 20,
+      "maxLockedTargets": 7,
+      "scanRadarStrength": 34,
+      "scanLadarStrength": 0,
+      "scanMagnetometricStrength": 0,
+      "scanGravimetricStrength": 0,
+      "shieldCapacity": 15000,
+      "armorHP": 13000,
+      "armorEmDamageResonance": 0.5,
+      "armorExplosiveDamageResonance": 0.75,
+      "armorKineticDamageResonance": 0.8,
+      "armorThermalDamageResonance": 0.65,
+      "shieldEmDamageResonance": 0.4,
+      "shieldExplosiveDamageResonance": 0.29,
+      "shieldKineticDamageResonance": 0.24,
+      "shieldThermalDamageResonance": 0.39,
+      "shieldRechargeRate": 730000,
+      "capacitorCapacity": 13240,
+      "shieldUniformity": 0.75,
+      "entityCruiseSpeed": 142,
+      "signatureRadius": 388
+    },
+    "damage_types": [
+      "thermal",
+      "kinetic"
+    ],
+    "ewar": {
+      "scramble": false,
+      "web": false,
+      "neut": false,
+      "target_painter": true
+    },
+    "profile": {
+      "best_damage_to_deal": "EM/THERM",
+      "best_damage_to_tank": "KIN/EXP",
+      "em_resonance": 0.5,
+      "thermal_resonance": 0.65,
+      "kinetic_resonance": 0.8,
+      "explosive_resonance": 0.75
+    }
+  },
+  "LPLUDI": {
+    "typeID": 98835,
+    "groupName": "Irregular Cruiser",
+    "class": "Cruiser",
+    "faction": null,
+    "attrs": {
+      "hp": 2500,
+      "maxVelocity": 1000,
+      "speed": 5000,
+      "maxRange": 20000,
+      "rechargeRate": 150000,
+      "damageMultiplier": 5,
+      "maxTargetRange": 100000,
+      "energyNeutralizerAmount": 35,
+      "emDamage": 14,
+      "explosiveDamage": 0,
+      "kineticDamage": 0,
+      "thermalDamage": 10,
+      "falloff": 10000,
+      "trackingSpeed": 200,
+      "maxLockedTargets": 7,
+      "scanRadarStrength": 24,
+      "scanLadarStrength": 0,
+      "scanMagnetometricStrength": 0,
+      "scanGravimetricStrength": 0,
+      "shieldCapacity": 6000,
+      "armorHP": 2500,
+      "armorEmDamageResonance": 0.42,
+      "armorExplosiveDamageResonance": 0.68,
+      "armorKineticDamageResonance": 0.63,
+      "armorThermalDamageResonance": 0.55,
+      "shieldEmDamageResonance": 0.4,
+      "shieldExplosiveDamageResonance": 0.23,
+      "shieldKineticDamageResonance": 0.27,
+      "shieldThermalDamageResonance": 0.34,
+      "shieldRechargeRate": 1200000,
+      "capacitorCapacity": 1000,
+      "shieldUniformity": 1,
+      "entityCruiseSpeed": 500,
+      "armorUniformity": 0.75,
+      "signatureRadius": 120
+    },
+    "damage_types": [
+      "em",
+      "thermal"
+    ],
+    "ewar": {
+      "scramble": false,
+      "web": false,
+      "neut": true,
+      "target_painter": true
+    },
+    "profile": {
+      "best_damage_to_deal": "EM/THERM",
+      "best_damage_to_tank": "EXP/KIN",
+      "em_resonance": 0.42,
+      "thermal_resonance": 0.55,
+      "kinetic_resonance": 0.63,
+      "explosive_resonance": 0.68
+    }
   }
 }

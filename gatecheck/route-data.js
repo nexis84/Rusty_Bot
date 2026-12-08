@@ -1,6 +1,6 @@
 // Auto-generated from EVE Online SDE JSONL
 // Gates: 13950 (from, to, x, y, z — positions in km)
-// Generated: 2026-11-27 19:50:13 UTC
+// Generated: 2026-12-08 15:02:14 UTC
 //
 // Only gates whose source and destination are in systems.js are
 // included. Positions are rounded to the nearest kilometre.

@@ -1,7 +1,7 @@
 // Auto-generated from EVE Online SDE by build_stats.py — do not edit by hand
-// SDE build: 3739102
+// SDE build: 3798390
 // Ships: 430
-// Generated: 2026-11-24
+// Generated: 2026-12-08
 
 var SHIPS = [
   {

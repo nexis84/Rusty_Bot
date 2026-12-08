@@ -3825,6 +3825,8 @@
     "bonuses": [
       "Can fit Ice Mining Laser modules",
       "bonus to Ice Harvesting module critical hit chance",
+      "bonus to warp speed within a Volatile Ice Storm",
+      "bonus to overloading within a Volatile Ice Storm",
       "bonus to Ice Harvesting module range",
       "bonus to Ice Harvesting module critical hit chance",
       "bonus to Ice Harvesting module critical hit yield"

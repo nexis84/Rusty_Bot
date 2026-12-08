@@ -1,12 +1,12 @@
 // Auto-generated from EVE Online SDE JSONL
 // Ore types: 456
-// SDE build: 3739102
-// Generated: 2026-11-24T13:48:13.082Z
+// SDE build: 3798390
+// Generated: 2026-12-08T15:02:11.072Z
 
 const MiningData = {
-  "build": 3739102,
-  "releaseDate": "2026-11-24T11:06:33Z",
-  "generated": "2026-11-24T13:48:13.082Z",
+  "build": 3798390,
+  "releaseDate": "2026-12-08T11:07:20Z",
+  "generated": "2026-12-08T15:02:11.072Z",
   "ores": [
     {
       "id": 50015,

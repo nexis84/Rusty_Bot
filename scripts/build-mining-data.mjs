@@ -2,6 +2,9 @@
 // Builds appraisal/mining-data.js from the local EVE SDE.
 // Only the data needed by the mining refinery tab is kept: ore/ice type names,
 // portion sizes, volumes, and reprocessing outputs.
+//
+// Pass --json <path> to also emit the same dataset as JSON (used by
+// rustysource's mining overlay).
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,6 +15,12 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const SDE = path.join(ROOT, 'sde');
 const OUT = path.join(ROOT, 'appraisal', 'mining-data.js');
+
+const args = process.argv.slice(2);
+const jsonArg = args.indexOf('--json');
+const JSON_OUT = jsonArg >= 0 && args[jsonArg + 1]
+    ? path.resolve(args[jsonArg + 1])
+    : null;
 
 function readJsonl(file) {
     const full = path.join(SDE, file);
@@ -95,3 +104,11 @@ fs.writeFileSync(OUT, `// Auto-generated from EVE Online SDE JSONL\n`
 
 console.log(`Wrote ${ores.length} ore/ice types to ${OUT}`);
 console.log(`SDE build: ${payload.build}`);
+
+if (JSON_OUT) {
+    fs.writeFileSync(JSON_OUT, JSON.stringify({
+        ...payload,
+        source: 'EVE SDE via RustyAppraisal mining-data.js',
+    }), 'utf8');
+    console.log(`Wrote mining JSON to ${JSON_OUT}`);
+}
