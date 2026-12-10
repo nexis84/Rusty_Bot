@@ -3,6 +3,17 @@
   const q = new URLSearchParams(location.search);
   const code = q.get('code'), state = q.get('state');
   if (!code) { document.body.textContent = 'No code returned.'; return; }
+  // Tripwire runs on a different host and reuses this app's callback. Its
+  // states are evessologin / evessoregisteruser / evessoregisteradmin.
+  // Forward those to Tripwire; BV's own states are random hex.
+  if (state && state.indexOf('evesso') === 0) {
+    location.replace(
+      'https://tripwire.rustybot.co.uk/index.php?mode=sso'
+      + '&code=' + encodeURIComponent(code)
+      + '&state=' + encodeURIComponent(state)
+    );
+    return;
+  }
   if (state !== localStorage.getItem('bv_esi_state')) { document.body.textContent = 'State mismatch.'; return; }
   localStorage.removeItem('bv_esi_state');
   const isLocal = ['localhost','127.0.0.1'].includes(location.hostname);
