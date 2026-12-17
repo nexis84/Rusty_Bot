@@ -38,29 +38,31 @@
   }
 
   // ------------------------------------------------------- level design ---
-  // Goals are a share of each board's actual findable points, so every level
-  // stays winnable while the share (and the twists) escalate.
+  // Difficulty ramps slowly: early levels pick short, iconic words
+  // (marked `common` in the dictionary) with low goal shares; later levels
+  // allow longer anchors, obscure words, more broken letters and tougher
+  // goal shares.
   function goalShare(level) {
-    return Math.min(0.7, 0.56 + (level - 1) * 0.01);
+    return Math.min(0.7, 0.52 + (level - 1) * 0.012);
   }
   function brokenCount(level) {
-    if (level >= 8) return 2;
+    if (level >= 9) return 2;
     if (level >= 3) return 1;
     return 0;
   }
-  function cloakedCount(level) {
-    if (level >= 10) return 2;
-    if (level >= 5) return 1;
-    return 0;
-  }
   function anchorRange(level) {
-    if (level <= 2) return [4, 7];
-    if (level <= 6) return [5, 8];
+    if (level <= 2) return [4, 5];
+    if (level <= 4) return [4, 6];
+    if (level <= 7) return [5, 7];
+    if (level <= 10) return [5, 8];
     return [5, 9];
   }
-
-  var CLOAK_SWEEP_PERIOD_MS = 15000; // every 15s the d-scan sweep runs
-  var CLOAK_SWEEP_OPEN_MS = 6000;    // ... and decloaks letters for 6s
+  function commonChance(level) {
+    if (level <= 3) return 1;    // first levels: only iconic EVE words
+    if (level <= 6) return 0.6;
+    if (level <= 9) return 0.3;
+    return 0;
+  }
 
   // ----------------------------------------------------------- creation ---
   function create(opts) {
@@ -77,21 +79,20 @@
     };
 
     var state = {
-      phase: 'idle',            // idle | countdown | playing | warp | ended
+      phase: 'idle',            // idle | playing | warp | ended
       level: 0,
       runSeed: 0,
       points: 0,                // points this level
       totalPoints: 0,
       goal: 0,
       timeLeft: 0,
-      board: [],                // [{ch, broken, cloaked}]
-      words: [],                // [{entry, foundBy:{id,name,platform}|null, foundAt}]
+      board: [],                // [{ch, broken}]
+      words: [],                // [{entry, hinted, foundBy, foundAt}]
       boardCounts: {},          // usable letter multiset (excludes broken)
       findable: [],             // mirrors state.words order
       jams: {},                 // userId -> jam-until timestamp
       lastGuessAt: {},          // userId -> ts (spam guard)
       leaderboard: {},          // userId -> {id,name,platform,points,words,best}
-      sweepOpen: false,         // cloaked letters currently decloaked?
       endedAt: 0,
       results: null
     };
@@ -144,44 +145,31 @@
       return true;
     }
 
-    function cloaksNeeded(entry, board, sweepOpen) {
-      // How many of the letters this word needs are currently cloaked.
-      var openCounts = {};
-      for (var i = 0; i < board.length; i++) {
-        var t = board[i];
-        if (t.broken) continue;
-        if (t.cloaked && !sweepOpen) continue;
-        openCounts[t.ch] = (openCounts[t.ch] || 0) + 1;
-      }
-      var need = 0;
-      for (var ch in entry.counts) {
-        var missing = entry.counts[ch] - (openCounts[ch] || 0);
-        if (missing > 0) need += missing;
-      }
-      return need;
-    }
-
-    function computeFindable(board, counts, sweepOpen) {
+    function computeFindable(board, counts) {
       var out = [];
       for (var i = 0; i < dict.words.length; i++) {
         var w = dict.words[i];
         if (w.len > board.length) continue;
         if (!canSpell(w, counts)) continue;
-        var needs = cloaksNeeded(w, board, sweepOpen);
-        out.push({ entry: w, needsCloak: needs });
+        out.push({ entry: w });
       }
       return out;
     }
 
     function pickAnchor(rng, level) {
       var range = anchorRange(level);
-      var minLen = Math.max(3, range[0]), maxLen = range[1];
       var pool = [];
       for (var i = 0; i < dict.words.length; i++) {
         var w = dict.words[i];
-        if (w.len >= minLen && w.len <= maxLen) pool.push(w);
+        if (w.len >= range[0] && w.len <= range[1]) pool.push(w);
       }
       if (!pool.length) pool = dict.words.slice();
+      // Early levels bias towards the curated "iconic" words.
+      var chance = commonChance(level);
+      if (chance > 0 && rng() < chance) {
+        var commonPool = pool.filter(function (w) { return w.common; });
+        if (commonPool.length) pool = commonPool;
+      }
       return pool[Math.floor(rng() * pool.length)];
     }
 
@@ -189,7 +177,6 @@
     function generateBoard(level, seed) {
       var rng = mulberry32(seed);
       var nBreak = brokenCount(level);
-      var nCloak = cloakedCount(level);
       var minWords = 5, minPts = 240;
 
       for (var attempt = 0; attempt < 80; attempt++) {
@@ -199,43 +186,26 @@
         // Board letters = anchor letters + weighted fill.
         var letters = anchor.w.split('');
         while (letters.length < cfg.boardSize) letters.push(drawFillLetter(rng, countOf(letters)));
-        var board = letters.slice(0, cfg.boardSize).map(function (ch) { return { ch: ch, broken: false, cloaked: false }; });
+        var board = letters.slice(0, cfg.boardSize).map(function (ch) { return { ch: ch, broken: false }; });
 
+        // Broken letters: spare letters the anchor does not need.
         var usable = countOf(board.map(function (t) { return t.ch; }));
-
-        // Cloaked letters first: spare letters the anchor does not need.
-        var cloakable = Object.keys(usable).filter(function (ch) {
-          return usable[ch] - (anchor.counts[ch] || 0) > 0;
-        });
-        for (var c = 0; c < nCloak && cloakable.length; c++) {
-          var cpick = cloakable.splice(Math.floor(rng() * cloakable.length), 1)[0];
-          for (var ci = 0; ci < board.length; ci++) {
-            if (board[ci].ch === cpick && !board[ci].cloaked && !board[ci].broken) { board[ci].cloaked = true; break; }
-          }
-        }
-
-        // Broken letters: spare letters that are not cloaked.
         var breakable = Object.keys(usable).filter(function (ch) {
-          if (board.some(function (t) { return t.cloaked && t.ch === ch; })) return false;
           return usable[ch] - (anchor.counts[ch] || 0) > 0;
         });
         for (var b = 0; b < nBreak && breakable.length; b++) {
           var pick = breakable.splice(Math.floor(rng() * breakable.length), 1)[0];
           for (var bi = 0; bi < board.length; bi++) {
-            if (board[bi].ch === pick && !board[bi].broken && !board[bi].cloaked) { board[bi].broken = true; break; }
+            if (board[bi].ch === pick && !board[bi].broken) { board[bi].broken = true; break; }
           }
         }
 
         var counts = countOf(board.filter(function (t) { return !t.broken; }).map(function (t) { return t.ch; }));
-        var findableAll = computeFindable(board, counts, false);
-        var base = findableAll.filter(function (f) { return f.needsCloak === 0; });
-        var basePoints = base.reduce(function (sum, f) { return sum + wordPoints(f.entry.len); }, 0);
+        var findable = computeFindable(board, counts);
+        var basePoints = findable.reduce(function (sum, f) { return sum + wordPoints(f.entry.len); }, 0);
 
-        var haveWords = base.length >= minWords;
-        var havePoints = basePoints >= minPts;
-        var anchorOk = canSpell(anchor, counts);
-        if (haveWords && havePoints && anchorOk) {
-          return { board: board, anchor: anchor, findable: findableAll, base: base, basePoints: basePoints };
+        if (findable.length >= minWords && basePoints >= minPts && canSpell(anchor, counts)) {
+          return { board: board, anchor: anchor, findable: findable, basePoints: basePoints };
         }
         // Relax constraints slowly rather than failing outright.
         if (attempt > 40) { minWords = 4; }
@@ -250,24 +220,23 @@
       return c;
     }
 
-    // ------------------------------------------------------- run flow ---
+    // --------------------------------------------------------- run flow ---
     function startLevel(level) {
       var seed = hashSeed(state.runSeed, level);
       var gen = generateBoard(level, seed);
       if (!gen) { gen = generateBoard(level, seed ^ 0x1234abcd); } // last resort re-seed
       state.level = level;
       state.points = 0;
-      // Goal is a share of the always-spellable (non-cloaked) findable points,
-      // so every level stays winnable; cloaked words are bonus finds.
+      // Goal is a share of the board's findable points, so every level stays
+      // winnable; the share (and the words) get harder as levels climb.
       state.goal = gen ? Math.round(gen.basePoints * goalShare(level) * cfg.goalScale) : 220;
       state.board = gen ? gen.board : [];
       state.boardCounts = countOf(state.board.filter(function (t) { return !t.broken; }).map(function (t) { return t.ch; }));
       state.findable = gen ? gen.findable : [];
       state.words = state.findable.map(function (f) {
-        return { entry: f.entry, needsCloak: f.needsCloak, foundBy: null, foundAt: 0 };
+        return { entry: f.entry, hinted: false, foundBy: null, foundAt: 0 };
       });
       state.jams = {};
-      state.sweepOpen = false;
       state.timeLeft = cfg.levelSeconds;
       state.phase = 'playing';
       emit({ type: 'level', level: level, board: state.board, count: state.words.length });
@@ -306,12 +275,6 @@
 
     function tick() {
       if (state.phase !== 'playing') return;
-      var wasOpen = state.sweepOpen;
-      var elapsed = (Date.now() % CLOAK_SWEEP_PERIOD_MS);
-      state.sweepOpen = elapsed < CLOAK_SWEEP_OPEN_MS;
-      if (state.sweepOpen !== wasOpen) {
-        emit({ type: 'sweep', open: state.sweepOpen });
-      }
       state.timeLeft -= 0.25;
       if (state.timeLeft <= 0) {
         state.timeLeft = 0;
@@ -373,29 +336,13 @@
       }
 
       if (!match) {
-        // Not on this board: distinguish "not EVE" vs "not spellable here".
-        if (dict.has(norm)) {
-          var counts = {};
-          for (var ci = 0; ci < state.board.length; ci++) {
-            var t = state.board[ci];
-            if (!t.broken && !(t.cloaked && !state.sweepOpen)) counts[t.ch] = (counts[t.ch] || 0) + 1;
-          }
-          var entry = dict.get(norm);
-          var fits = entry && canSpell(entry, counts);
-          emit({ type: 'reject', user: user, guess: norm, reason: fits ? 'cloaked' : 'board' });
-        } else {
-          emit({ type: 'reject', user: user, guess: norm, reason: 'unknown' });
-        }
+        // Not on this board: real EVE word spelled with wrong letters vs junk.
+        emit({ type: 'reject', user: user, guess: norm, reason: dict.has(norm) ? 'board' : 'unknown' });
         return false;
       }
 
       if (match.foundBy) {
         emit({ type: 'reject', user: user, guess: norm, reason: 'found' });
-        return false;
-      }
-
-      if (match.needsCloak > 0 && !state.sweepOpen) {
-        emit({ type: 'reject', user: user, guess: norm, reason: 'cloaked' });
         return false;
       }
 
@@ -416,6 +363,20 @@
       if (cfg.jamMs > 0) state.jams[user.id] = now + cfg.jamMs;
       emit({ type: 'find', word: match.entry.w, cat: match.entry.cat, len: match.entry.len, user: match.foundBy, points: pts, levelPoints: state.points, goal: state.goal, wordsLeft: state.words.length - state.words.filter(function (w) { return w.foundBy; }).length });
       return true;
+    }
+
+    // -------------------------------------------------------------- hints ---
+    // Reveal the first letter of a random un-found, un-hinted word. One hint
+    // per word. Cooldowns are enforced by the UI layers (solo button / stream
+    // !hint gate).
+    function revealHint() {
+      if (state.phase !== 'playing') return null;
+      var candidates = state.words.filter(function (w) { return !w.foundBy && !w.hinted; });
+      if (!candidates.length) return null;
+      var pick = candidates[Math.floor(Math.random() * candidates.length)];
+      pick.hinted = true;
+      emit({ type: 'hint', word: pick.entry.w, letter: pick.entry.w.charAt(0), len: pick.entry.len, cat: pick.entry.cat });
+      return pick;
     }
 
     function topFinders(n) {
@@ -445,13 +406,12 @@
       guess: guess,
       end: finishRun,
       completeWarp: completeWarp,
+      revealHint: revealHint,
       on: on,
       topFinders: topFinders,
       isJammed: function (userId) { return jammed(userId, Date.now()); },
       // Test/dev hook: generate a board without starting a run.
-      genBoard: function (level, seed) { return generateBoard(level, seed); },
-      CLOAK_SWEEP_PERIOD_MS: CLOAK_SWEEP_PERIOD_MS,
-      CLOAK_SWEEP_OPEN_MS: CLOAK_SWEEP_OPEN_MS
+      genBoard: function (level, seed) { return generateBoard(level, seed); }
     };
   }
 
@@ -489,7 +449,7 @@
       levelup: function () { blip(523, 0.12, 0); blip(659, 0.12, 90); blip(784, 0.12, 180); blip(1046, 0.24, 270); },
       fail: function () { blip(220, 0.3, 0, 'sawtooth', 0.1); blip(160, 0.4, 160, 'sawtooth', 0.1); },
       jam: function () { blip(180, 0.08, 0, 'square', 0.06); },
-      sweep: function () { blip(1040, 0.09, 0, 'sine', 0.05); },
+      hint: function () { blip(520, 0.08, 0, 'sine', 0.06); blip(700, 0.1, 60, 'sine', 0.06); },
       start: function () { blip(440, 0.1, 0); blip(660, 0.14, 100); }
     };
   }

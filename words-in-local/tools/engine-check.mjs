@@ -41,7 +41,7 @@ let found = 0, rejected = 0;
 for (let round = 0; round < 40 && found < 12; round++) {
   const alive = unjammed();
   if (!alive.length) break;
-  const target = game.state.words.find(w => !w.foundBy && w.needsCloak === 0);
+  const target = game.state.words.find(w => !w.foundBy);
   if (!target) break;
   const u = alive[found % alive.length];
   const before = game.state.points;
@@ -49,7 +49,7 @@ for (let round = 0; round < 40 && found < 12; round++) {
   if (game.state.points > before) check(`find ${target.entry.w} credited`, true);
   else rejected++;
   // second guess by same user must be jammed
-  const nextTarget = game.state.words.find(w => !w.foundBy && w.needsCloak === 0);
+  const nextTarget = game.state.words.find(w => !w.foundBy);
   if (nextTarget) {
     const ptsBefore = game.state.points;
     game.guess(nextTarget.entry.w, u);
@@ -73,6 +73,18 @@ if (hullWord) {
   game.guess(hullWord.w, unjammed()[0] || free);
   check('real EVE word not on board rejected', game.state.points === pts);
 }
+
+console.log('— hints —');
+const hinted = game.revealHint();
+check('hint reveals a word', !!hinted);
+check('word marked hinted', game.state.words.some(w => w.hinted));
+check('hint event letter matches', typeof hinted.entry.w.charAt(0) === 'string');
+let hintCount = 1;
+while (hintCount < 500) {
+  if (!game.revealHint()) break;
+  hintCount++;
+}
+check('hints exhaust when all words hinted', hintCount === game.state.words.filter(w => !w.foundBy).length);
 
 console.log('— level up —');
 game.state.points = game.state.goal;

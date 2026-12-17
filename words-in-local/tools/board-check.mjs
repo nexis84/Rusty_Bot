@@ -34,7 +34,7 @@ let failures = 0;
 const report = [];
 for (let level = 1; level <= LEVELS; level++) {
   let wordsSum = 0, ptsSum = 0, minRatio = Infinity, maxWords = 0, minWords = Infinity;
-  let goalSum = 0, nulls = 0, cloakSum = 0;
+  let goalSum = 0, nulls = 0;
   for (let s = 0; s < SEEDS; s++) {
     const seed = G.WILGame.hashSeed(1234567 + s * 7919, level);
     const gen = game.genBoard(level, seed);
@@ -43,7 +43,6 @@ for (let level = 1; level <= LEVELS; level++) {
     wordsSum += gen.findable.length;
     ptsSum += gen.basePoints;
     goalSum += goal;
-    cloakSum += gen.findable.length - gen.base.length;
     const ratio = gen.basePoints / goal;
     if (ratio < minRatio) minRatio = ratio;
     maxWords = Math.max(maxWords, gen.findable.length);
@@ -53,7 +52,6 @@ for (let level = 1; level <= LEVELS; level++) {
   report.push({
     level,
     avgWords: n ? (wordsSum / n).toFixed(1) : '-',
-    avgCloak: n ? (cloakSum / n).toFixed(1) : '-',
     avgPts: n ? Math.round(ptsSum / n) : '-',
     goal: n ? Math.round(goalSum / n) : '-',
     minRatio: minRatio === Infinity ? '-' : minRatio.toFixed(2),
@@ -61,23 +59,24 @@ for (let level = 1; level <= LEVELS; level++) {
     nulls
   });
 }
-console.log('lvl | avgWords | avgCloakBonus | avgBasePts | goal | minRatio | words | fail');
+console.log('lvl | avgWords | avgFindablePts | goal | minRatio | words | fail');
 report.forEach(r => {
-  console.log(`${String(r.level).padStart(3)} | ${String(r.avgWords).padStart(8)} | ${String(r.avgCloak).padStart(13)} | ${String(r.avgPts).padStart(10)} | ${String(r.goal).padStart(4)} | ${String(r.minRatio).padStart(8)} | ${String(r.wordsRange).padStart(7)} | ${r.nulls}`);
+  console.log(`${String(r.level).padStart(3)} | ${String(r.avgWords).padStart(8)} | ${String(r.avgPts).padStart(14)} | ${String(r.goal).padStart(4)} | ${String(r.minRatio).padStart(8)} | ${String(r.wordsRange).padStart(7)} | ${r.nulls}`);
 });
 
 console.log(`\nBoard generation failures: ${failures} of ${LEVELS * SEEDS}`);
 
 // Spot-check: sample boards for eyeballing at three levels.
-[1, 5, 9].forEach(level => {
+[1, 2, 3, 5, 9].forEach(level => {
   const seed = G.WILGame.hashSeed(42, level);
   const gen = game.genBoard(level, seed);
   if (!gen) { console.log(`\nLevel ${level}: generation failed`); return; }
   const goal = Math.round(gen.basePoints * G.WILGame.goalShare(level) * game.config.goalScale);
-  const board = gen.board.map(t => t.broken ? `[${t.ch}]` : (t.cloaked ? `(${t.ch})` : t.ch)).join(' ');
+  const board = gen.board.map(t => t.broken ? `[${t.ch}]` : t.ch).join(' ');
   const words = gen.findable.slice().sort((a, b) => a.entry.len - b.entry.len)
-    .map(f => `${f.entry.w}${f.needsCloak ? '*' : ''}`).join(' ');
-  console.log(`\nLevel ${level} sample — goal ${goal}, base pts ${gen.basePoints}`);
-  console.log(`  board: ${board}   ([broken] (cloaked), * = needs sweep)`);
+    .map(f => `${f.entry.w}${f.entry.common ? '•' : ''}`).join(' ');
+  console.log(`\nLevel ${level} sample — goal ${goal}, base pts ${gen.basePoints} (• = iconic/common)`);
+  console.log(`  anchor: ${gen.anchor.w}`);
+  console.log(`  board: ${board}   ([broken])`);
   console.log(`  words (${gen.findable.length}): ${words}`);
 });

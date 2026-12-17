@@ -78,7 +78,8 @@
     "ISK", "ISKIES", "RAT", "RATS", "RATTING", "POD", "PODS", "PODDED",
     "GANK", "GANKS", "GANKED", "GANKING", "KOS", "REDS", "BLUES", "AWOX",
     "TACKLE", "TACKLER", "CLOAKY", "CLOAKS", "DSCAN", "BUBBLE", "BUBBLES",
-    "TIDI", "SLOWDOWN", "ALPHA", "OMEGA", "BLOB", "BLOBS", "BAIT",
+    "TIDI", "SLOWDOWN", "ALPHA", "OMEGA", "BLOB", "BLOBS", "BAIT", "WARP",
+    "WARPS",
     "PLEX", "PLEXES", "NEWBRO", "CAREBEAR", "KILLMAIL", "FINALBLAST",
     "FLEET", "FLEETS", "COMMS", "PING", "PINGS", "DOCTRINE", "DOCTRINES",
     "LOGI", "SUPER", "SUPERS", "DREAD", "DREADS", "CARRIER", "TITAN",
@@ -148,6 +149,41 @@
     systems: { label: 'Systems & Regions', words: WIL_SYSTEMS }
   };
 
+  // Iconic, instantly-recognisable terms. The difficulty ramp biases the
+  // level anchors towards these for the first few levels ("easy words first").
+  var WIL_COMMON = [
+    "ISK", "ISKIES", "RAT", "RATS", "POD", "PODS", "PODDED", "GANK", "GANKED",
+    "TACKLE", "CLOAK", "CLOAKY", "DSCAN", "BUBBLE", "PLEX", "WARP", "WARPS",
+    "JUMPS", "LOCAL", "FLEET", "COMMS", "PING", "CAP", "CAPS", "LOGI", "SOV",
+    "TIMER", "TIMERS", "PVP", "PVE", "ORE", "ORES", "MINING", "MINER", "PROBE",
+    "SCAN", "HEAT", "FIT", "FITS", "HULL", "RANSOM", "MERC", "MERCS", "SCAM",
+    "KILLMAIL", "CAPSULEER", "NEWEDEN", "WORMHOLE", "SAFE", "GATE", "GATES",
+    "CAMP", "BAIT", "BLOB", "ALPHA", "OMEGA", "TIDI", "NULLSEC", "HIGHSEC",
+    "LOWSEC", "DOCK", "UNDOCK", "CLONE", "SKIN", "INDY", "HAULER", "MOON",
+    "HUFF", "CRAB", "ICE", "BOUNTY", "MISSION", "SUSPECT", "COALITION",
+    "SHINY", "ORBIT", "APPROACH", "SPIN", "BOOKMARK",
+    "RIFTER", "TRISTAN", "ATRON", "MERLIN", "KESTREL", "INCURSUS", "PUNISHER",
+    "EXECUTIONER", "TORMENTOR", "BREACHER", "SLASHER", "VELOTOR", "HERON",
+    "CONDOR", "GRIFFIN", "MAULUS", "CATALYST", "CORMORANT", "THRASHER",
+    "STABBER", "MOA", "CARACAL", "VEXOR", "THORAX", "MALLER", "OMEN", "FEROX",
+    "RUPTURE", "HURRICANE", "CYCLONE", "PROPHECY", "COERCER", "DRAKE", "RAVEN",
+    "SCORPION", "MEGATHRON", "APOCALYPSE", "ARMAGEDDON", "DOMINIX", "TEMPEST",
+    "MAELSTROM", "TYPHOON", "HYPERION", "ABADDON", "ROKH", "ISHTAR", "ASTERO",
+    "STRATIOS", "TENGU", "LOKI", "PROTEUS", "LEGION", "RORQUAL", "NIGHTMARE",
+    "MACHARIEL", "VINDICATOR", "PALADIN", "KRONOS", "VARGUR", "CAPSULE",
+    "VENTURE", "ORCA", "NOCTIS", "BADGER", "BURST", "ARES", "CRUSADER",
+    "WOLF", "MAGNATE", "DRAMIEL", "DAREDEVIL", "WORM",
+    "WEB", "WEBS", "SCRAM", "POINT", "NOS", "MWD", "RIG", "RIGS", "ARMOR",
+    "SHIELD", "PLATE", "PLATES", "LASER", "BLASTER", "RAILGUN", "MISSILE",
+    "MISSILES", "ROCKET", "ROCKETS", "DRONE", "DRONES", "REPS", "STAB",
+    "STABS", "BATTERY", "LINKS", "PAINT", "TORPS", "TRACTOR", "SALVAGE",
+    "BUFFER", "NANO", "MICRO", "BOOSTER", "BEAM", "PULSE", "HYBRID",
+    "JITA", "AMARR", "RENS", "HEK", "DODIXIE", "PERIMETER", "ASHAB", "DOMAIN",
+    "THEFORGE", "HEIMATAR", "METROPOLIS", "FOUNTAIN", "DELVE", "CATCH",
+    "VENAL", "TRIBUTE", "VALE", "PROVIDENCE", "AMAMAKE", "TAMA", "EZZARA",
+    "SOLITUDE", "PLACID", "AGGAR"
+  ];
+
   var WIL_POOL_KEYS = ['slang', 'hulls', 'mods', 'systems'];
 
   // Normalise any raw text to a candidate word: uppercase, A-Z only.
@@ -166,11 +202,14 @@
   }
 
   // Build the lookup structures. activePools = array of pool keys; when
-  // omitted, all pools are active.
+  // omitted, all pools are active. Entries are marked `common` when they
+  // appear in the iconic-words list (difficulty ramp uses this).
   function buildDictionary(activePools) {
     var poolKeys = Array.isArray(activePools) && activePools.length
       ? activePools.filter(function (k) { return WIL_POOLS[k]; })
       : WIL_POOL_KEYS.slice();
+    var commonSet = {};
+    WIL_COMMON.forEach(function (raw) { commonSet[normalize(raw)] = true; });
     var words = [];
     var seen = {};
     var perPool = {};
@@ -180,7 +219,7 @@
         var w = normalize(raw);
         if (w.length < 3 || seen[w]) return;
         seen[w] = true;
-        var entry = { w: w, len: w.length, cat: key, counts: letterCounts(w) };
+        var entry = { w: w, len: w.length, cat: key, common: !!commonSet[w], counts: letterCounts(w) };
         words.push(entry);
         perPool[key].push(entry);
       });

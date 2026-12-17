@@ -30,7 +30,7 @@
     <section class="hero-section">
       <img src="../rusty_bot.png" alt="RustyBot">
       <h2>Words in <span class="accent">Local</span></h2>
-      <p>Rustybot decrypted a capsuleer transmission. EVE words are hiding in the letters — find them before the timer dies and the local feed collapses.</p>
+      <p>Rustybot decrypted a capsuleer transmission. EVE words are hiding in the letters — find them before the timer dies and you get podded.</p>
       <span class="unlisted-note">Unlisted preview — not on the main site yet</span>
     </section>
 
@@ -50,7 +50,7 @@
           <div class="stat"><span class="label">Time</span><span class="value" id="solo-timer">—</span></div>
           <div class="progress-track"><div class="progress-fill time" id="solo-timerbar"></div></div>
         </div>
-        <div class="board" id="solo-board"><div class="sweep-banner" id="solo-sweep">D-scan sweep — cloaked letters decloaked</div></div>
+        <div class="board" id="solo-board"></div>
         <div class="hint-strip" id="solo-hints"></div>
         <div class="jam-strip" id="solo-jams"><span class="jam-note">Find a word to score — you get jammed for a few seconds after each find.</span></div>
         <div class="feed-panel" id="solo-feed">
@@ -59,6 +59,7 @@
         <div class="rejection" id="solo-reject"></div>
         <div class="input-row">
           <input type="text" id="solo-input" placeholder="Type an EVE word…" autocomplete="off" spellcheck="false" maxlength="40" disabled>
+          <button class="btn" id="solo-hint" disabled title="Reveal the first letter of a random word (30s cooldown)">💡 Hint</button>
           <button class="btn btn-primary" id="solo-guess" disabled>Send</button>
         </div>
         <div class="best-bar" id="solo-best"></div>
@@ -74,10 +75,18 @@
           <div class="warp-sub">Aligning to the next transmission…</div>
           <div class="warp-lines"></div>
         </div>
+        <div class="overlay-screen" id="solo-break">
+          <div class="big">Level <span class="accent" id="solo-break-level">1</span> cleared</div>
+          <div class="break-summary" id="solo-break-summary"></div>
+          <div class="count" id="solo-break-count">10</div>
+          <p class="sub">Next transmission incoming…</p>
+          <button class="btn btn-primary" id="solo-break-skip" style="margin-top:10px">Next level now</button>
+        </div>
         <div class="overlay-screen" id="solo-end">
-          <div class="big">Local <span class="accent">collapsed</span></div>
+          <div class="big">Pod <span class="accent">destroyed</span></div>
           <div class="results-line" id="solo-results"></div>
           <div class="podium" id="solo-podium"></div>
+          <div class="top-runs" id="solo-topruns"></div>
           <button class="btn btn-primary" id="solo-retry" style="margin-top:22px">Undock Again</button>
         </div>
       </div>
@@ -113,6 +122,16 @@
             <label for="set-jam">ECM jam (seconds)</label>
             <input type="number" id="set-jam" min="5" max="60" step="1" value="20">
             <span class="setting-note">Lockout after a viewer finds a word</span>
+          </div>
+          <div class="setting">
+            <label for="set-hint">!hint cooldown (seconds)</label>
+            <input type="number" id="set-hint" min="10" max="120" step="5" value="45">
+            <span class="setting-note">Delay between chat-called hints</span>
+          </div>
+          <div class="setting">
+            <label for="set-break">Break between levels (seconds)</label>
+            <input type="number" id="set-break" min="5" max="60" step="5" value="15">
+            <span class="setting-note">Breather after each level clears</span>
           </div>
           <div class="setting">
             <label for="set-ann">Chat announcements</label>
@@ -178,7 +197,8 @@
 
     // ======================================================== SOLO GAME
     var solo = WILGame.create({ mode: 'solo' });
-    var soloState = { warpTimer: null };
+    var soloState = { warpTimer: null, breakTimer: null, breakCountdown: null, hintCooldownUntil: 0 };
+    var SOLO_HINT_COOLDOWN = 30000;
 
     function fmtTime(t) {
       var s = Math.max(0, Math.ceil(t));
@@ -186,11 +206,11 @@
     }
 
     function renderBoard(el, board) {
-      // Keep non-tile children (the floating sweep tab) intact.
+      // Keep non-tile children (none today) intact; only tiles are replaced.
       el.querySelectorAll('.tile').forEach(function (t) { t.remove(); });
       board.forEach(function (tile) {
         var d = document.createElement('div');
-        d.className = 'tile pop' + (tile.broken ? ' broken' : '') + (tile.cloaked ? ' cloaked' : '');
+        d.className = 'tile pop' + (tile.broken ? ' broken' : '');
         d.textContent = tile.ch;
         el.appendChild(d);
       });
@@ -210,9 +230,9 @@
           cat.className = 'cat'; cat.textContent = w.entry.cat;
           d.appendChild(cat);
         } else {
-          d.textContent = '\u25A2'.repeat(w.entry.len);
+          d.textContent = (w.hinted ? w.entry.w.charAt(0) : '') + '\u25A2'.repeat(w.entry.len - (w.hinted ? 1 : 0));
           var c2 = document.createElement('span');
-          c2.className = 'cat'; c2.textContent = w.entry.len + ' letters';
+          c2.className = 'cat'; c2.textContent = (w.hinted ? 'starts with ' + w.entry.w.charAt(0) + ' · ' : '') + w.entry.len + ' letters';
           d.appendChild(c2);
         }
         el.appendChild(d);
@@ -259,7 +279,6 @@
     var REJECT_TEXT = {
       unknown: 'That is not an EVE word — Rustybot only counts real transmissions.',
       board: 'Real EVE word, but those letters are not on this board.',
-      cloaked: 'That word needs cloaked letters — wait for the d-scan sweep.',
       found: 'Already decoded.',
       jam: 'You are ECM-jammed — wait for the cycle to end.'
     };
@@ -284,14 +303,11 @@
         clearTimeout(soloState.warpTimer);
         soloState.warpTimer = setTimeout(function () {
           $('solo-warp').classList.remove('visible');
-          solo.completeWarp();
-        }, 2200);
-      } else if (evt.type === 'sweep') {
-        $('solo-sweep').classList.toggle('visible', evt.open);
-        document.querySelectorAll('#solo-board .tile.cloaked').forEach(function (t) {
-          t.classList.toggle('open', evt.open);
-        });
-        if (evt.open) sfx.sweep();
+          showSoloBreak();
+        }, 1800);
+      } else if (evt.type === 'hint') {
+        renderHints($('solo-hints'), st.words);
+        sfx.hint();
       } else if (evt.type === 'end') {
         showSoloResults(evt.results);
         sfx.fail();
@@ -321,8 +337,88 @@
       pod.appendChild(card);
       $('solo-end').classList.add('visible');
       saveBest(results);
+      saveRun(results);
       renderBestBar();
+      renderTopRuns();
     }
+
+    // ------------------------------------------------------ solo records ---
+    function loadRuns() {
+      try { return JSON.parse(localStorage.getItem('wil_solo_topruns') || '[]'); } catch (e) { return []; }
+    }
+    function saveRun(results) {
+      var runs = loadRuns();
+      runs.push({
+        points: results.totalPoints,
+        level: results.level - 1,
+        words: results.wordsFound,
+        at: Date.now()
+      });
+      runs.sort(function (a, b) { return b.points - a.points; });
+      localStorage.setItem('wil_solo_topruns', JSON.stringify(runs.slice(0, 5)));
+    }
+    function renderTopRuns() {
+      var runs = loadRuns();
+      var el = $('solo-topruns');
+      if (!runs.length) { el.innerHTML = ''; return; }
+      var html = '<div class="lb-title" style="text-align:center">Top runs</div>';
+      runs.forEach(function (r, i) {
+        html += '<div class="top-run-row"><span class="rank">#' + (i + 1) + '</span>' +
+          '<span class="pts">' + r.points.toLocaleString() + '</span>' +
+          '<span class="meta">level ' + r.level + ' · ' + r.words + ' words</span></div>';
+      });
+      el.innerHTML = html;
+    }
+
+    // ----------------------------------------------------- solo break -----
+    function showSoloBreak() {
+      var st = solo.state;
+      $('solo-break-level').textContent = st.level;
+      var foundCount = st.words.filter(function (w) { return w.foundBy; }).length;
+      var top = solo.topFinders(1)[0];
+      $('solo-break-summary').innerHTML = foundCount + ' of ' + st.words.length + ' words decoded · ' + st.points + ' points' +
+        (top ? ' · top finder: <strong>' + top.name + '</strong>' : '');
+      $('solo-break').classList.add('visible');
+      var left = 10;
+      $('solo-break-count').textContent = left;
+      clearInterval(soloState.breakCountdown);
+      soloState.breakCountdown = setInterval(function () {
+        left--;
+        if (left <= 0) { endSoloBreak(); return; }
+        $('solo-break-count').textContent = left;
+      }, 1000);
+    }
+    function endSoloBreak() {
+      clearInterval(soloState.breakCountdown);
+      $('solo-break').classList.remove('visible');
+      solo.completeWarp();
+    }
+    $('solo-break-skip').addEventListener('click', endSoloBreak);
+
+    // ------------------------------------------------------ solo hints ----
+    function updateHintButton() {
+      var btn = $('solo-hint');
+      var st = solo.state;
+      if (st.phase !== 'playing') { btn.disabled = true; btn.textContent = '💡 Hint'; return; }
+      var anyHintable = st.words.some(function (w) { return !w.foundBy && !w.hinted; });
+      if (!anyHintable) { btn.disabled = true; btn.textContent = '💡 No hints'; return; }
+      var remaining = Math.ceil((soloState.hintCooldownUntil - Date.now()) / 1000);
+      if (remaining > 0) {
+        btn.disabled = true;
+        btn.textContent = '💡 ' + remaining + 's';
+      } else {
+        btn.disabled = false;
+        btn.textContent = '💡 Hint';
+      }
+    }
+    $('solo-hint').addEventListener('click', function () {
+      if (solo.state.phase !== 'playing') return;
+      if (Date.now() < soloState.hintCooldownUntil) return;
+      var res = solo.revealHint();
+      if (res) soloState.hintCooldownUntil = Date.now() + SOLO_HINT_COOLDOWN;
+      updateHintButton();
+    });
+    setInterval(updateHintButton, 500);
 
     function loadBest() {
       try { return JSON.parse(localStorage.getItem('wil_solo_best') || 'null'); } catch (e) { return null; }
@@ -359,12 +455,17 @@
     function beginSolo() {
       $('solo-idle').classList.remove('visible');
       $('solo-end').classList.remove('visible');
+      $('solo-break').classList.remove('visible');
+      clearInterval(soloState.breakCountdown);
+      clearTimeout(soloState.warpTimer);
+      soloState.hintCooldownUntil = 0;
       $('solo-feed').innerHTML = '<div class="feed-title">Transmissions decoded</div>';
       $('solo-jams').innerHTML = '';
       $('solo-input').disabled = false;
       $('solo-guess').disabled = false;
       sfx.start();
       solo.start();
+      updateHintButton();
       $('solo-input').focus();
     }
     $('solo-play').addEventListener('click', beginSolo);
@@ -386,6 +487,8 @@
     var setup = loadSetup();
     $('set-time').value = setup.time || 90;
     $('set-jam').value = setup.jam || 20;
+    $('set-hint').value = setup.hint || 45;
+    $('set-break').value = setup.brk || 15;
     $('set-ann').value = setup.ann === '0' ? '0' : '1';
     $('set-autostart').checked = !!setup.autostart;
     (setup.cats || ['slang', 'hulls', 'mods', 'systems']).forEach(function (c) {
@@ -397,6 +500,8 @@
       var s = {
         time: Math.max(45, Math.min(240, Number($('set-time').value) || 90)),
         jam: Math.max(5, Math.min(60, Number($('set-jam').value) || 20)),
+        hint: Math.max(10, Math.min(120, Number($('set-hint').value) || 45)),
+        brk: Math.max(5, Math.min(60, Number($('set-break').value) || 15)),
         ann: $('set-ann').value,
         autostart: $('set-autostart').checked ? 1 : 0,
         cats: Array.prototype.slice.call(document.querySelectorAll('.cat-check')).filter(function (c) { return c.checked; }).map(function (c) { return c.value; })
@@ -404,7 +509,7 @@
       if (!s.cats.length) s.cats = ['slang', 'hulls', 'mods', 'systems'];
       return s;
     }
-    ['set-time', 'set-jam', 'set-ann', 'set-autostart'].forEach(function (id) {
+    ['set-time', 'set-jam', 'set-hint', 'set-break', 'set-ann', 'set-autostart'].forEach(function (id) {
       $(id).addEventListener('change', function () { setup = collectSettings(); saveSetup(setup); renderObsUrl(); });
     });
     document.querySelectorAll('.cat-check').forEach(function (c) {
@@ -437,6 +542,8 @@
       var p = new URLSearchParams();
       p.set('time', st.time);
       p.set('jam', st.jam);
+      p.set('hint', st.hint);
+      p.set('brk', st.brk);
       p.set('cats', st.cats.join(','));
       p.set('ann', session && (session.twitch || session.kick) ? st.ann : '0');
       p.set('auto', st.autostart);

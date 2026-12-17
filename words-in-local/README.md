@@ -33,22 +33,31 @@ RustyBot users). Without a link the overlay still runs, just overlay-only.
 ## Game rules (v1)
 
 - Board: 9 letters, generated per level from a seed (`hashSeed(runSeed, level)`).
-- Dictionary: `words.js` — 680 curated EVE words in 4 pools (slang 203, hulls 338
-  from the SDE ship list, modules 76, systems/regions 63). Only real EVE terms
-  count; there is no general dictionary.
+- Difficulty ramps slowly: early levels anchor on short **iconic** words
+  (the `common` list in `words.js`) with a low goal share; later levels allow
+  longer anchors, obscure words and more broken letters.
+- Dictionary: `words.js` — 682 curated EVE words in 4 pools (slang 205,
+  hulls 338 from the SDE ship list, modules 76, systems/regions 63). Only real
+  EVE terms count; there is no general dictionary.
 - Points: ≤4 letters ×10 · 5-6 ×12 · 7 ×15 · 8+ ×25 per letter.
-- Goal: 56-70% of the board's *always-spellable* findable points
-  (self-balancing; every level is winnable). Cloaked-letter words are bonus
-  finds. Board quality floor: ≥4-5 spellable words, ≥240 points.
-- Timer: 90s default (45-240 configurable). Timer death ends the run.
+- Goal: 52-70% of the board's findable points (self-balancing; every level is
+  winnable). Board quality floor: ≥4-5 words, ≥240 points.
+- Timer: 90s default (45-240 configurable). Timer death ends the run with a
+  **Pod destroyed** screen.
+- **Break between levels**: after a level clears, a countdown break (10s solo,
+  5-60s configurable in streamer setup) shows a level summary — skippable.
 - ECM jam: 20s lockout after a find (streamer) / 5s (solo), configurable.
-- Twists: level 3+ one **broken** letter (unusable, red), level 5+ one
-  **cloaked** letter (decloaks for 6s on a d-scan sweep every 15s), level 8+ two
-  broken, level 10+ two cloaked.
+- Twists: level 3+ one **broken** letter (unusable, red), level 9+ two.
+- **Hints**: solo has a 💡 Hint button (30s cooldown); streamer mode viewers
+  type `!hint` in chat (global cooldown, 10-120s configurable, default 45s).
+  A hint reveals the first letter of a random un-found word in its slot.
+- **Leaderboards**: streamer mode shows "Top finders this run" plus an
+  **all-time points leaderboard** persisted per channel on the Oracle API
+  (accumulated across runs). Solo keeps a local top-5 runs list.
 - Guess parsing: full message first, then up to 4 tokens ("the ishtar!!" hits
-  ISHTAR). `!commands` ignored. 250ms per-user spam guard.
-- Announcements (linked overlay): find, level clear and run end posted as
-  The_Rusty_Bot on Twitch (`helix/chat/messages`, announcements endpoint as
+  ISHTAR). `!commands` ignored (except `!hint`). 250ms per-user spam guard.
+- Announcements (linked overlay): find, level clear and pod destroyed posted
+  as The_Rusty_Bot on Twitch (`helix/chat/messages`, announcements endpoint as
   fallback) and Kick (`public/v1/chat`) — min 3s apart, 60 per 10 minutes.
 
 ## Files

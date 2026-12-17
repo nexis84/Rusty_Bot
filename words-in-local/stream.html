@@ -21,6 +21,7 @@
     </div>
     <span class="status-chip" id="chip-twitch"><span class="dot"></span>Twitch offline</span>
     <span class="status-chip" id="chip-kick"><span class="dot"></span>Kick offline</span>
+    <span class="status-chip" id="hint-chip"><span class="dot"></span>💡 !hint —</span>
     <div class="stream-controls">
       <span class="stream-channel-label" id="channel-label"></span>
       <button class="btn" id="ctl-start">Start</button>
@@ -40,7 +41,7 @@
         <div class="progress-track"><div class="progress-fill time" id="st-timerbar"></div></div>
       </div>
       <div class="stream-board-panel">
-        <div class="board" id="board"><div class="sweep-banner" id="sweep">D-scan sweep — cloaked letters decloaked</div></div>
+        <div class="board" id="board"></div>
         <div class="hint-strip" id="hints"></div>
         <div class="jam-strip" id="jams"><span class="jam-note">Guesses in chat. Words found in this transmission are listed here.</span></div>
       </div>
@@ -50,6 +51,13 @@
         <button class="btn btn-primary" id="idle-start" style="margin-top:18px">Start Run</button>
       </div>
       <div class="overlay-screen" id="countdown"><div class="count" id="count-num">3</div><p class="sub">Chat — get ready to decode!</p></div>
+      <div class="overlay-screen" id="break-screen">
+        <div class="big">Level <span class="accent" id="break-level">1</span> cleared</div>
+        <div class="break-summary" id="break-summary"></div>
+        <div class="count" id="break-count">15</div>
+        <p class="sub">Next transmission incoming… stretch those fingers!</p>
+        <button class="btn btn-primary" id="break-skip" style="margin-top:10px">Next level now</button>
+      </div>
       <div class="stream-levelup-banner" id="levelup"><div class="txt" id="levelup-txt">LEVEL CLEARED</div></div>
     </div>
 
@@ -58,12 +66,16 @@
         <div class="lb-title">Top finders this run</div>
         <div id="lb"></div>
       </div>
+      <div class="lb-panel">
+        <div class="lb-title">All-time points</div>
+        <div id="lb-alltime"><div class="lb-empty">—</div></div>
+      </div>
       <div class="feed-panel" id="feed"><div class="feed-title">Transmissions decoded</div></div>
     </div>
   </div>
 
   <div class="stream-end-banner" id="end">
-    <div class="big" style="font-size:2.6rem;font-weight:700">Local <span class="accent" style="color:var(--accent)">collapsed</span></div>
+    <div class="big" style="font-size:2.6rem;font-weight:700">Pod <span class="accent" style="color:var(--accent)">destroyed</span></div>
     <div class="results-line" id="end-line" style="margin-top:10px"></div>
     <div class="podium" id="podium"></div>
     <button class="btn btn-primary" id="end-restart" style="margin-top:24px">New Run</button>
@@ -90,6 +102,8 @@
     var cfg = {
       time: Math.max(45, Math.min(240, Number(params.get('time')) || 90)),
       jam: Math.max(5, Math.min(60, Number(params.get('jam')) || 20)),
+      hint: Math.max(10, Math.min(120, Number(params.get('hint')) || 45)),
+      brk: Math.max(5, Math.min(60, Number(params.get('brk')) || 15)),
       ann: params.get('ann') !== '0',
       auto: params.get('auto') === '1',
       cats: (params.get('cats') || 'slang,hulls,mods,systems').split(',').filter(function (c) {
@@ -108,7 +122,7 @@
     });
 
     // ------------------------------------------------------------ render ---
-    var warpTimer = null, levelupTimer = null;
+    var levelupTimer = null;
 
     function fmtTime(t) {
       var s = Math.max(0, Math.ceil(t));
@@ -117,11 +131,10 @@
 
     function renderBoard() {
       var el = $('board');
-      // Keep non-tile children (the floating sweep tab) intact.
-      el.querySelectorAll('.tile').forEach(function (t) { t.remove(); });
+      el.innerHTML = '';
       game.state.board.forEach(function (tile) {
         var d = document.createElement('div');
-        d.className = 'tile pop' + (tile.broken ? ' broken' : '') + (tile.cloaked ? ' cloaked' : '');
+        d.className = 'tile pop' + (tile.broken ? ' broken' : '');
         d.textContent = tile.ch;
         el.appendChild(d);
       });
@@ -139,9 +152,9 @@
         if (w.foundBy) {
           d.textContent = w.entry.w;
         } else {
-          d.textContent = '\u25A2'.repeat(w.entry.len);
+          d.textContent = (w.hinted ? w.entry.w.charAt(0) : '') + '\u25A2'.repeat(w.entry.len - (w.hinted ? 1 : 0));
           var c = document.createElement('span');
-          c.className = 'cat'; c.textContent = w.entry.len + ' letters';
+          c.className = 'cat'; c.textContent = (w.hinted ? 'starts with ' + w.entry.w.charAt(0) + ' · ' : '') + w.entry.len + ' letters';
           d.appendChild(c);
         }
         el.appendChild(d);
@@ -221,7 +234,130 @@
       var tb = $('st-timerbar');
       tb.style.width = st.timeLeft ? (st.timeLeft / cfg.time) * 100 + '%' : '0%';
       tb.classList.toggle('low', st.timeLeft < 15);
+      updateHintChip();
     }
+
+    // ------------------------------------------------------------ hints ---
+    var hintCooldownUntil = 0;
+    function updateHintChip() {
+      var el = $('hint-chip');
+      if (game.state.phase !== 'playing') {
+        el.className = 'status-chip offline';
+        el.innerHTML = '<span class="dot"></span>💡 !hint —';
+        return;
+      }
+      var remain = Math.ceil((hintCooldownUntil - Date.now()) / 1000);
+      if (remain > 0) {
+        el.className = 'status-chip connecting';
+        el.innerHTML = '<span class="dot"></span>💡 next hint ' + remain + 's';
+      } else {
+        el.className = 'status-chip live';
+        el.innerHTML = '<span class="dot"></span>💡 !hint ready';
+      }
+    }
+    function flashHintChip() {
+      var el = $('hint-chip');
+      el.className = 'status-chip error';
+      el.innerHTML = '<span class="dot"></span>💡 on cooldown';
+      setTimeout(updateHintChip, 900);
+    }
+    function addHintFeed(name, revealed) {
+      var el = $('feed');
+      var row = document.createElement('div');
+      row.className = 'feed-row hint-row';
+      var icon = document.createElement('span');
+      icon.textContent = '💡';
+      var who = document.createElement('span'); who.className = 'by'; who.textContent = name;
+      var w = document.createElement('span'); w.className = 'hword';
+      w.textContent = revealed.entry.w.charAt(0) + '\u25A2'.repeat(revealed.entry.len - 1);
+      row.appendChild(icon); row.appendChild(who); row.appendChild(w);
+      el.appendChild(row);
+      while (el.children.length > 40) el.removeChild(el.children[1]);
+      el.scrollTop = el.scrollHeight;
+    }
+    function handleChatHint(msg) {
+      if (game.state.phase !== 'playing') return;
+      if (Date.now() < hintCooldownUntil) { flashHintChip(); return; }
+      var res = game.revealHint();
+      if (!res) return;
+      hintCooldownUntil = Date.now() + cfg.hint * 1000;
+      updateHintChip();
+      addHintFeed(msg.name, res);
+      announce('💡 ' + msg.name + ' called a hint — a word starts with "' + res.entry.w.charAt(0) + '"');
+    }
+
+    // ------------------------------------------------- all-time points ----
+    var alltimeRefreshTimer = null;
+    function postScore(evt) {
+      if (!sessionKey || !evt.user) return;
+      var login = String(evt.user.id || '').split(':')[1] || '';
+      if (!login) return;
+      fetch(API_BASE + '/api/words/score/' + encodeURIComponent(sessionKey), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          platform: evt.user.platform,
+          login: login,
+          name: evt.user.name,
+          points: evt.points,
+          len: evt.len
+        })
+      }).then(function () {
+        clearTimeout(alltimeRefreshTimer);
+        alltimeRefreshTimer = setTimeout(fetchAllTime, 2000);
+      }).catch(function () { /* scores are best-effort */ });
+    }
+    function fetchAllTime() {
+      if (!sessionKey) return;
+      fetchJson(API_BASE + '/api/words/leaderboard/' + encodeURIComponent(sessionKey)).then(function (data) {
+        var el = $('lb-alltime');
+        el.innerHTML = '';
+        if (!data.top || !data.top.length) {
+          el.innerHTML = '<div class="lb-empty">No points yet</div>';
+          return;
+        }
+        data.top.slice(0, 5).forEach(function (f, i) {
+          var row = document.createElement('div');
+          row.className = 'lb-row';
+          var rank = document.createElement('span');
+          rank.className = 'rank' + (i === 0 ? ' r1' : '');
+          rank.textContent = '#' + (i + 1);
+          var badge = document.createElement('span');
+          badge.className = 'platform-badge ' + (f.platform || 'solo');
+          badge.textContent = f.platform === 'kick' ? 'KICK' : 'TWITCH';
+          var name = document.createElement('span'); name.className = 'name'; name.textContent = f.name;
+          var pts = document.createElement('span'); pts.className = 'pts'; pts.textContent = f.points.toLocaleString();
+          row.appendChild(rank); row.appendChild(badge); row.appendChild(name); row.appendChild(pts);
+          el.appendChild(row);
+        });
+      }).catch(function () { /* leave previous content */ });
+    }
+
+    // ------------------------------------------------------------- break ---
+    var breakCountdown = null;
+    function showBreak() {
+      var st = game.state;
+      $('break-level').textContent = st.level;
+      var foundCount = st.words.filter(function (w) { return w.foundBy; }).length;
+      var top = game.topFinders(1)[0];
+      $('break-summary').innerHTML = foundCount + ' of ' + st.words.length + ' words decoded · ' + st.points + ' points' +
+        (top ? ' · top finder: <strong>' + top.name + '</strong>' : '');
+      $('break-screen').classList.add('visible');
+      var left = cfg.brk;
+      $('break-count').textContent = left;
+      clearInterval(breakCountdown);
+      breakCountdown = setInterval(function () {
+        left--;
+        if (left <= 0) { endBreak(); return; }
+        $('break-count').textContent = left;
+      }, 1000);
+    }
+    function endBreak() {
+      clearInterval(breakCountdown);
+      $('break-screen').classList.remove('visible');
+      game.completeWarp();
+    }
+    $('break-skip').addEventListener('click', endBreak);
 
     // ------------------------------------------------------ announcements ---
     var lastAnnounce = 0;
@@ -290,7 +426,7 @@
       });
       $('end').classList.add('visible');
       var topTxt = results.top[0] ? results.top[0].name + ' (' + results.top[0].points.toLocaleString() + ')' : 'nobody found anything';
-      announce('💀 Local collapsed at Level ' + results.level + '. Top finder: ' + topTxt, true);
+      announce('💀 Pod destroyed at Level ' + results.level + '. Top finder: ' + topTxt, true);
     }
 
     game.on(function (evt) {
@@ -299,29 +435,24 @@
         renderBoard(); renderHints(); renderJams();
       } else if (evt.type === 'find') {
         addFeed(evt); renderHints(); renderLeaderboard();
+        postScore(evt);
         sfx[evt.len >= 8 ? 'bigFind' : 'found']();
         var verbs = evt.len >= 8 ? '🔥 decoded' : '🎯 found';
         announce(verbs === '🔥 decoded'
           ? '🔥 ' + evt.user.name + ' decoded ' + evt.word + ' (+ ' + evt.points + ')!'
           : '🎯 ' + evt.user.name + ' found ' + evt.word + ' (+ ' + evt.points + ')');
+      } else if (evt.type === 'hint') {
+        renderHints();
+        sfx.hint();
       } else if (evt.type === 'levelup') {
         $('levelup-txt').textContent = 'LEVEL ' + evt.level + ' CLEARED';
         $('levelup').classList.add('visible');
         sfx.levelup();
-        announce('🚀 Level ' + evt.level + ' cleared — warping deeper!');
         clearTimeout(levelupTimer);
-        levelupTimer = setTimeout(function () { $('levelup').classList.remove('visible'); }, 1600);
-        clearTimeout(warpTimer);
-        warpTimer = setTimeout(function () {
-          $('levelup').classList.remove('visible');
-          game.completeWarp();
-        }, 2200);
-      } else if (evt.type === 'sweep') {
-        $('sweep').classList.toggle('visible', evt.open);
-        document.querySelectorAll('#board .tile.cloaked').forEach(function (t) {
-          t.classList.toggle('open', evt.open);
-        });
+        levelupTimer = setTimeout(function () { $('levelup').classList.remove('visible'); showBreak(); }, 1600);
       } else if (evt.type === 'end') {
+        clearInterval(breakCountdown);
+        $('break-screen').classList.remove('visible');
         showEnd(evt.results);
         sfx.fail();
       } else if (evt.type === 'tick') {
@@ -350,9 +481,11 @@
     // -------------------------------------------------------------- chat ---
     var chat = WILChat.createChat({
       onMessage: function (msg) {
-        // Ignore messages that are clearly bot commands.
-        if (msg.text.charAt(0) === '!') return;
-        game.guess(msg.text, { id: msg.platform + ':' + msg.login, name: msg.name, platform: msg.platform });
+        var text = String(msg.text || '').trim();
+        // Viewers call hints with !hint — handled before bot-command filtering.
+        if (/^!hint\b/i.test(text)) { handleChatHint(msg); return; }
+        if (text.charAt(0) === '!') return;
+        game.guess(text, { id: msg.platform + ':' + msg.login, name: msg.name, platform: msg.platform });
       },
       onStatus: function (platform, status) {
         var chip = $(platform === 'twitch' ? 'chip-twitch' : 'chip-kick');
@@ -403,6 +536,8 @@
         fetchJson(API_BASE + '/api/words/session/' + encodeURIComponent(sessionKey)).then(function (info) {
           session = info;
           applyChannels();
+          fetchAllTime();
+          setInterval(fetchAllTime, 60000);
         }).catch(function () {
           $('idle-sub').textContent = 'Could not reach the RustyBot API for session ' + sessionKey + ' — falling back to manual mode.';
           applyChannels();
