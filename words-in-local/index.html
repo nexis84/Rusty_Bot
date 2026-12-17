@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Words in Local — EVE Online Word Game | RustyBot</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Titillium+Web:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/png" href="../rusty_bot.png">
+  <link rel="stylesheet" href="style.css?v=1">
+  <meta name="description" content="Words in Local — an EVE Online word game. Unscramble capsuleer transmissions from RustyBot data feeds. Unlisted preview.">
+</head>
+<body>
+  <header class="top-bar">
+    <div class="brand">
+      <a href="../">
+        <img src="../rusty_bot.png" alt="RustyBot Logo">
+        <h1>Words in <span class="accent">Local</span></h1>
+      </a>
+    </div>
+    <div class="breadcrumb">
+      <span class="breadcrumb-item"><a href="../">Home</a></span>
+      <span class="breadcrumb-item">Words in Local</span>
+    </div>
+  </header>
+
+  <div class="container">
+    <section class="hero-section">
+      <img src="../rusty_bot.png" alt="RustyBot">
+      <h2>Words in <span class="accent">Local</span></h2>
+      <p>Rustybot decrypted a capsuleer transmission. EVE words are hiding in the letters — find them before the timer dies and the local feed collapses.</p>
+      <span class="unlisted-note">Unlisted preview — not on the main site yet</span>
+    </section>
+
+    <div class="mode-tabs">
+      <button class="mode-tab active" id="tab-solo" type="button">Play Solo</button>
+      <button class="mode-tab" id="tab-stream" type="button">Streamer Mode</button>
+    </div>
+
+    <!-- ================================================== SOLO VIEW -->
+    <div class="mode-view active" id="view-solo">
+      <div class="game-wrap">
+        <div class="stat-bar">
+          <div class="stat"><span class="label">Level</span><span class="value" id="solo-level">—</span></div>
+          <div class="stat"><span class="label">Points</span><span class="value accent" id="solo-points">0</span></div>
+          <div class="progress-track"><div class="progress-fill" id="solo-progress"></div></div>
+          <div class="stat"><span class="label">Goal</span><span class="value" id="solo-goal">—</span></div>
+          <div class="stat"><span class="label">Time</span><span class="value" id="solo-timer">—</span></div>
+          <div class="progress-track"><div class="progress-fill time" id="solo-timerbar"></div></div>
+        </div>
+        <div class="board" id="solo-board"></div>
+        <div class="sweep-banner" id="solo-sweep">D-scan sweep — cloaked letters decloaked</div>
+        <div class="hint-strip" id="solo-hints"></div>
+        <div class="jam-strip" id="solo-jams"><span class="jam-note">Find a word to score — you get jammed for a few seconds after each find.</span></div>
+        <div class="feed-panel" id="solo-feed">
+          <div class="feed-title">Transmissions decoded</div>
+        </div>
+        <div class="rejection" id="solo-reject"></div>
+        <div class="input-row">
+          <input type="text" id="solo-input" placeholder="Type an EVE word…" autocomplete="off" spellcheck="false" maxlength="40" disabled>
+          <button class="btn btn-primary" id="solo-guess" disabled>Send</button>
+        </div>
+        <div class="best-bar" id="solo-best"></div>
+
+        <div class="overlay-screen visible" id="solo-idle">
+          <div class="big">Words in <span class="accent">Local</span></div>
+          <p class="sub">Every board hides 5+ EVE words — ship names, slang, modules, systems. Longer words pay more. Hit the goal before the timer dies.</p>
+          <button class="btn btn-primary" id="solo-play" style="margin-top:18px">Undock</button>
+          <p class="sub" id="solo-best-idle"></p>
+        </div>
+        <div class="warp-overlay" id="solo-warp">
+          <div class="warp-title">Warp drive active</div>
+          <div class="warp-sub">Aligning to the next transmission…</div>
+          <div class="warp-lines"></div>
+        </div>
+        <div class="overlay-screen" id="solo-end">
+          <div class="big">Local <span class="accent">collapsed</span></div>
+          <div class="results-line" id="solo-results"></div>
+          <div class="podium" id="solo-podium"></div>
+          <button class="btn btn-primary" id="solo-retry" style="margin-top:22px">Undock Again</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- =============================================== STREAMER VIEW -->
+    <div class="mode-view" id="view-stream">
+      <div class="panel">
+        <h3><span class="step-num">1</span>Create your streamer link</h3>
+        <p class="howto">Type your channel names. The overlay reads your chat <strong>read-only</strong> — no bot joins your channel. When someone finds a word, <strong>The_Rusty_Bot</strong> posts the announcement in your chat (make sure the bot is a moderator in your Twitch channel).</p>
+        <div class="setup-row" style="margin-top:14px">
+          <input type="text" id="manual-tw" placeholder="Twitch channel, e.g. yourname" style="max-width:250px">
+          <input type="text" id="manual-kick" placeholder="Kick channel, e.g. yourname" style="max-width:250px">
+          <button class="btn btn-primary" id="create-link">Create streamer link</button>
+        </div>
+        <div class="setup-row" style="margin-top:12px">
+          <span class="status-chip" id="chip-twitch"><span class="dot"></span>Twitch — not linked</span>
+          <span class="status-chip" id="chip-kick"><span class="dot"></span>Kick — not linked</span>
+          <button class="btn btn-ghost btn-sm" id="reset-session" hidden>Reset</button>
+        </div>
+        <p class="hint" id="setup-msg"></p>
+      </div>
+
+      <div class="panel">
+        <h3><span class="step-num">2</span>Game settings</h3>
+        <div class="settings-grid">
+          <div class="setting">
+            <label for="set-time">Level timer (seconds)</label>
+            <input type="number" id="set-time" min="45" max="240" step="5" value="90">
+            <span class="setting-note">Hit the goal before this dies</span>
+          </div>
+          <div class="setting">
+            <label for="set-jam">ECM jam (seconds)</label>
+            <input type="number" id="set-jam" min="5" max="60" step="1" value="20">
+            <span class="setting-note">Lockout after a viewer finds a word</span>
+          </div>
+          <div class="setting">
+            <label for="set-ann">Chat announcements</label>
+            <select id="set-ann">
+              <option value="1" selected>On — post finds in your chat</option>
+              <option value="0">Off — overlay only</option>
+            </select>
+            <span class="setting-note">Needs Twitch/Kick connected</span>
+          </div>
+        </div>
+        <div class="settings-grid" style="margin-top:14px">
+          <div class="setting"><label><input type="checkbox" class="cat-check" value="slang" checked> EVE Slang</label></div>
+          <div class="setting"><label><input type="checkbox" class="cat-check" value="hulls" checked> Hull Names</label></div>
+          <div class="setting"><label><input type="checkbox" class="cat-check" value="mods" checked> Modules</label></div>
+          <div class="setting"><label><input type="checkbox" class="cat-check" value="systems" checked> Systems &amp; Regions</label></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3><span class="step-num">3</span>Add the OBS browser source</h3>
+        <p class="howto">Add a <strong>Browser</strong> source in OBS at <strong>1920 × 1080</strong> and paste this URL. Right-click the source → <strong>Interact</strong> to press Start, or tick auto-start.</p>
+        <div class="obs-url-box" style="margin-top:12px">
+          <input type="text" id="obs-url" readonly placeholder="Connect a platform or use manual mode first">
+          <button class="btn btn-sm" id="obs-copy" disabled>Copy</button>
+          <button class="btn btn-sm" id="obs-test" disabled>Test in browser</button>
+        </div>
+        <div class="setup-row" style="margin-top:12px">
+          <label style="min-width:auto"><input type="checkbox" id="set-autostart"> Auto-start a run 20s after the overlay loads</label>
+        </div>
+        <p class="hint">The overlay is the game — your chat finds the words, the overlay keeps score, everyone sees the leaderboard. Settings apply when you copy the URL.</p>
+      </div>
+    </div>
+  </div>
+
+  <footer class="page-footer">
+    Words in Local — an unlisted RustyBot preview. Words sourced from EVE Online ships, slang, modules and systems.<br>
+    EVE Online and the EVE logo are registered trademarks of <a href="https://www.ccpgames.com" target="_blank" rel="noopener">CCP Games</a>.
+  </footer>
+
+  <script src="words.js?v=1"></script>
+  <script src="app.js?v=1"></script>
+  <script src="chat.js?v=1"></script>
+  <script>
+  (function () {
+    'use strict';
+
+    var $ = function (id) { return document.getElementById(id); };
+    var sfx = WILGame.sfx();
+    var API_BASE = 'https://api.rustybot.co.uk';
+    var SESSION_KEY = 'wil_session';
+    var SETUP_KEY = 'wil_setup';
+
+    // ---------------------------------------------------------- mode tabs
+    function showMode(mode) {
+      $('tab-solo').classList.toggle('active', mode === 'solo');
+      $('tab-stream').classList.toggle('active', mode === 'stream');
+      $('view-solo').classList.toggle('active', mode === 'solo');
+      $('view-stream').classList.toggle('active', mode === 'stream');
+      if (mode === 'solo') { $('solo-input').focus(); }
+    }
+    $('tab-solo').addEventListener('click', function () { showMode('solo'); });
+    $('tab-stream').addEventListener('click', function () { showMode('stream'); });
+
+    // ======================================================== SOLO GAME
+    var solo = WILGame.create({ mode: 'solo' });
+    var soloState = { warpTimer: null };
+
+    function fmtTime(t) {
+      var s = Math.max(0, Math.ceil(t));
+      return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    }
+
+    function renderBoard(el, board) {
+      el.innerHTML = '';
+      board.forEach(function (tile) {
+        var d = document.createElement('div');
+        d.className = 'tile pop' + (tile.broken ? ' broken' : '') + (tile.cloaked ? ' cloaked' : '');
+        d.textContent = tile.ch;
+        el.appendChild(d);
+      });
+    }
+
+    function renderHints(el, words) {
+      el.innerHTML = '';
+      var sorted = words.slice().sort(function (a, b) {
+        return a.entry.len - b.entry.len || a.entry.w.localeCompare(b.entry.w);
+      });
+      sorted.forEach(function (w) {
+        var d = document.createElement('span');
+        d.className = 'hint-slot' + (w.foundBy ? ' found' : '');
+        if (w.foundBy) {
+          d.textContent = w.entry.w;
+          var cat = document.createElement('span');
+          cat.className = 'cat'; cat.textContent = w.entry.cat;
+          d.appendChild(cat);
+        } else {
+          d.textContent = '\u25A2'.repeat(w.entry.len);
+          var c2 = document.createElement('span');
+          c2.className = 'cat'; c2.textContent = w.entry.len + ' letters';
+          d.appendChild(c2);
+        }
+        el.appendChild(d);
+      });
+    }
+
+    function renderJams(el, jams, noteWhenEmpty) {
+      el.innerHTML = '';
+      var now = Date.now();
+      var any = false;
+      for (var id in jams) {
+        var left = jams[id] - now;
+        if (left > 0) {
+          any = true;
+          var chip = document.createElement('span');
+          chip.className = 'jam-chip';
+          chip.innerHTML = '\u26A1 JAMMED <span class="secs">' + Math.ceil(left / 1000) + 's</span>';
+          el.appendChild(chip);
+        }
+      }
+      if (!any) {
+        var n = document.createElement('span');
+        n.className = 'jam-note';
+        n.textContent = noteWhenEmpty;
+        el.appendChild(n);
+      }
+    }
+
+    function addFeedRow(el, word, by, pts, cat, big) {
+      var row = document.createElement('div');
+      row.className = 'feed-row' + (big ? ' big-find' : '');
+      var badge = document.createElement('span');
+      badge.className = 'platform-badge solo';
+      badge.textContent = 'YOU';
+      var w = document.createElement('span'); w.className = 'word'; w.textContent = word;
+      var c = document.createElement('span'); c.className = 'cat-tag'; c.textContent = cat;
+      var b = document.createElement('span'); b.className = 'by'; b.textContent = 'found by ' + by;
+      var p = document.createElement('span'); p.className = 'pts'; p.textContent = '+' + pts;
+      row.appendChild(badge); row.appendChild(w); row.appendChild(c); row.appendChild(b); row.appendChild(p);
+      el.appendChild(row);
+      el.scrollTop = el.scrollHeight;
+    }
+
+    var REJECT_TEXT = {
+      unknown: 'That is not an EVE word — Rustybot only counts real transmissions.',
+      board: 'Real EVE word, but those letters are not on this board.',
+      cloaked: 'That word needs cloaked letters — wait for the d-scan sweep.',
+      found: 'Already decoded.',
+      jam: 'You are ECM-jammed — wait for the cycle to end.'
+    };
+
+    solo.on(function (evt) {
+      var st = solo.state;
+      if (evt.type === 'level') {
+        renderBoard($('solo-board'), st.board);
+        renderHints($('solo-hints'), st.words);
+        $('solo-reject').textContent = '';
+      } else if (evt.type === 'find') {
+        addFeedRow($('solo-feed'), evt.word, evt.user.name, evt.points, evt.cat, evt.len >= 7);
+        renderHints($('solo-hints'), st.words);
+        sfx[evt.len >= 7 ? 'bigFind' : 'found']();
+        $('solo-reject').textContent = '';
+      } else if (evt.type === 'reject') {
+        $('solo-reject').innerHTML = '<span class="reason">' + (evt.reason === 'jam' ? 'JAMMED' : evt.reason) + '</span> — ' + (REJECT_TEXT[evt.reason] || '');
+        if (evt.reason === 'jam') sfx.jam();
+      } else if (evt.type === 'levelup') {
+        $('solo-warp').classList.add('visible');
+        sfx.levelup();
+        clearTimeout(soloState.warpTimer);
+        soloState.warpTimer = setTimeout(function () {
+          $('solo-warp').classList.remove('visible');
+          solo.completeWarp();
+        }, 2200);
+      } else if (evt.type === 'sweep') {
+        $('solo-sweep').classList.toggle('visible', evt.open);
+        document.querySelectorAll('#solo-board .tile.cloaked').forEach(function (t) {
+          t.classList.toggle('open', evt.open);
+        });
+        if (evt.open) sfx.sweep();
+      } else if (evt.type === 'end') {
+        showSoloResults(evt.results);
+        sfx.fail();
+      } else if (evt.type === 'tick') {
+        renderJams($('solo-jams'), st.jams, 'Find a word to score — you get jammed for a few seconds after each find.');
+      }
+      // common refresh
+      $('solo-level').textContent = st.level || '—';
+      $('solo-points').textContent = st.points;
+      $('solo-goal').textContent = st.goal || '—';
+      $('solo-progress').style.width = st.goal ? Math.min(100, (st.points / st.goal) * 100) + '%' : '0%';
+      $('solo-timer').textContent = fmtTime(st.timeLeft);
+      var tb = $('solo-timerbar');
+      tb.style.width = st.timeLeft ? (st.timeLeft / solo.config.levelSeconds) * 100 + '%' : '0%';
+      tb.classList.toggle('low', st.timeLeft < 15);
+    });
+
+    function showSoloResults(results) {
+      $('solo-results').innerHTML = 'You survived <strong>' + (results.level - 1) + '</strong> level' + (results.level === 2 ? '' : 's') +
+        ' and decoded <strong>' + results.wordsFound + '</strong> words for <strong>' + results.totalPoints.toLocaleString() + '</strong> points.';
+      var pod = $('solo-podium');
+      pod.innerHTML = '';
+      var best = loadBest();
+      var card = document.createElement('div');
+      card.className = 'podium-card first';
+      card.innerHTML = '<div class="place">This run</div><div class="pname">You</div><div class="ppts">' + results.totalPoints.toLocaleString() + '</div>';
+      pod.appendChild(card);
+      $('solo-end').classList.add('visible');
+      saveBest(results);
+      renderBestBar();
+    }
+
+    function loadBest() {
+      try { return JSON.parse(localStorage.getItem('wil_solo_best') || 'null'); } catch (e) { return null; }
+    }
+    function saveBest(results) {
+      var best = loadBest();
+      if (!best || results.totalPoints > best.points) {
+        localStorage.setItem('wil_solo_best', JSON.stringify({
+          points: results.totalPoints, level: results.level - 1, at: Date.now()
+        }));
+      }
+    }
+    function renderBestBar() {
+      var best = loadBest();
+      $('solo-best').innerHTML = best
+        ? 'Best run: <strong>' + best.points.toLocaleString() + '</strong> points · level <strong>' + best.level + '</strong>'
+        : '';
+      $('solo-best-idle').innerHTML = best
+        ? 'Best run: <strong>' + best.points.toLocaleString() + '</strong> points · level <strong>' + best.level + '</strong>'
+        : '';
+    }
+
+    function submitSolo() {
+      var input = $('solo-input');
+      var v = input.value.trim();
+      if (!v) return;
+      input.value = '';
+      solo.guess(v, { id: 'solo', name: 'You', platform: 'solo' });
+      input.focus();
+    }
+    $('solo-guess').addEventListener('click', submitSolo);
+    $('solo-input').addEventListener('keydown', function (e) { if (e.key === 'Enter') submitSolo(); });
+
+    function beginSolo() {
+      $('solo-idle').classList.remove('visible');
+      $('solo-end').classList.remove('visible');
+      $('solo-feed').innerHTML = '<div class="feed-title">Transmissions decoded</div>';
+      $('solo-jams').innerHTML = '';
+      $('solo-input').disabled = false;
+      $('solo-guess').disabled = false;
+      sfx.start();
+      solo.start();
+      $('solo-input').focus();
+    }
+    $('solo-play').addEventListener('click', beginSolo);
+    $('solo-retry').addEventListener('click', beginSolo);
+
+    setInterval(function () { if (solo.state.phase === 'playing') solo.tick(); }, 250);
+    renderBestBar();
+
+    // ==================================================== STREAMER SETUP
+    function loadSession() {
+      try { return JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (e) { return null; }
+    }
+    function saveSession(s) { localStorage.setItem(SESSION_KEY, JSON.stringify(s)); }
+
+    function loadSetup() {
+      try { return JSON.parse(localStorage.getItem(SETUP_KEY) || '{}'); } catch (e) { return {}; }
+    }
+    function saveSetup(s) { localStorage.setItem(SETUP_KEY, JSON.stringify(s)); }
+    var setup = loadSetup();
+    $('set-time').value = setup.time || 90;
+    $('set-jam').value = setup.jam || 20;
+    $('set-ann').value = setup.ann === '0' ? '0' : '1';
+    $('set-autostart').checked = !!setup.autostart;
+    (setup.cats || ['slang', 'hulls', 'mods', 'systems']).forEach(function (c) {
+      var box = document.querySelector('.cat-check[value="' + c + '"]');
+      if (box) box.checked = true;
+    });
+
+    function collectSettings() {
+      var s = {
+        time: Math.max(45, Math.min(240, Number($('set-time').value) || 90)),
+        jam: Math.max(5, Math.min(60, Number($('set-jam').value) || 20)),
+        ann: $('set-ann').value,
+        autostart: $('set-autostart').checked ? 1 : 0,
+        cats: Array.prototype.slice.call(document.querySelectorAll('.cat-check')).filter(function (c) { return c.checked; }).map(function (c) { return c.value; })
+      };
+      if (!s.cats.length) s.cats = ['slang', 'hulls', 'mods', 'systems'];
+      return s;
+    }
+    ['set-time', 'set-jam', 'set-ann', 'set-autostart'].forEach(function (id) {
+      $(id).addEventListener('change', function () { setup = collectSettings(); saveSetup(setup); renderObsUrl(); });
+    });
+    document.querySelectorAll('.cat-check').forEach(function (c) {
+      c.addEventListener('change', function () { setup = collectSettings(); saveSetup(setup); renderObsUrl(); });
+    });
+
+    function chipState(id, state, text) {
+      var chip = $(id);
+      chip.className = 'status-chip ' + (state || 'offline');
+      chip.innerHTML = '<span class="dot"></span>' + text;
+    }
+
+    function renderSession() {
+      var s = loadSession();
+      if (!s || !s.key) {
+        chipState('chip-twitch', 'offline', 'Twitch — not linked');
+        chipState('chip-kick', 'offline', 'Kick — not linked');
+        $('reset-session').hidden = true;
+        return;
+      }
+      $('reset-session').hidden = false;
+      chipState('chip-twitch', s.twitch ? 'live' : 'offline', s.twitch ? s.twitch : 'Twitch — not linked');
+      chipState('chip-kick', s.kick ? 'live' : 'offline', s.kick ? s.kick : 'Kick — not linked');
+      $('setup-msg').textContent = 'Link active. Copy the OBS source URL below.';
+      renderObsUrl();
+    }
+
+    function obsParams(session) {
+      var st = collectSettings();
+      var p = new URLSearchParams();
+      p.set('time', st.time);
+      p.set('jam', st.jam);
+      p.set('cats', st.cats.join(','));
+      p.set('ann', session && (session.twitch || session.kick) ? st.ann : '0');
+      p.set('auto', st.autostart);
+      return p;
+    }
+
+    function renderObsUrl() {
+      var s = loadSession();
+      var base = location.origin + location.pathname.replace('index.html', '') + 'stream.html';
+      var url = null;
+      if (s && s.key) {
+        var p = obsParams(s);
+        p.set('s', s.key);
+        url = base + '?' + p.toString();
+      } else {
+        var tw = $('manual-tw').value.trim().replace(/^#/, '').toLowerCase();
+        var kick = $('manual-kick').value.trim().replace(/^@/, '');
+        if (tw || kick) {
+          var p2 = obsParams(null);
+          if (tw) p2.set('tw', tw);
+          if (kick) p2.set('kick', kick);
+          url = base + '?' + p2.toString();
+        }
+      }
+      $('obs-url').value = url || '';
+      $('obs-copy').disabled = !url;
+      $('obs-test').disabled = !url;
+      return url;
+    }
+
+    $('obs-copy').addEventListener('click', function () {
+      var url = $('obs-url').value;
+      if (!url) return;
+      if (navigator.clipboard) navigator.clipboard.writeText(url);
+      else { $('obs-url').select(); document.execCommand('copy'); }
+      $('obs-copy').textContent = 'Copied!';
+      setTimeout(function () { $('obs-copy').textContent = 'Copy'; }, 1600);
+    });
+    $('obs-test').addEventListener('click', function () {
+      var url = $('obs-url').value;
+      if (url) window.open(url, '_blank');
+    });
+    ['manual-tw', 'manual-kick'].forEach(function (id) {
+      $(id).addEventListener('input', function () {
+        localStorage.removeItem(SESSION_KEY); // editing names invalidates the link
+        renderSession();
+      });
+    });
+    $('reset-session').addEventListener('click', function () {
+      localStorage.removeItem(SESSION_KEY);
+      renderSession();
+      $('setup-msg').textContent = 'Link cleared. Create it again to re-enable announcements.';
+    });
+
+    $('create-link').addEventListener('click', function () {
+      var tw = $('manual-tw').value.trim().replace(/^#/, '').toLowerCase();
+      var kick = $('manual-kick').value.trim().replace(/^@/, '').toLowerCase();
+      if (!tw && !kick) {
+        $('setup-msg').textContent = 'Enter at least one channel name.';
+        return;
+      }
+      var btn = $('create-link');
+      btn.disabled = true;
+      fetch(API_BASE + '/api/words/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ twitch: tw || null, kick: kick || null, settings: collectSettings() })
+      }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      }).then(function (info) {
+        saveSession(info);
+        renderSession();
+        $('setup-msg').textContent = 'Link created. Copy the OBS source URL below — finds will be announced as The_Rusty_Bot.';
+      }).catch(function () {
+        $('setup-msg').textContent = 'Could not reach the RustyBot API — the overlay-only URL below still works, without chat announcements.';
+        renderObsUrl();
+      }).then(function () { btn.disabled = false; });
+    });
+
+    renderSession();
+    renderObsUrl();
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Words in Local — Stream Overlay | RustyBot</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Titillium+Web:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/png" href="../rusty_bot.png">
+  <link rel="stylesheet" href="style.css?v=1">
+</head>
+<body class="stream">
+  <header class="top-bar">
+    <div class="brand">
+      <a href="index.html">
+        <img src="../rusty_bot.png" alt="RustyBot">
+        <h1>Words in <span class="accent">Local</span></h1>
+      </a>
+    </div>
+    <span class="status-chip" id="chip-twitch"><span class="dot"></span>Twitch offline</span>
+    <span class="status-chip" id="chip-kick"><span class="dot"></span>Kick offline</span>
+    <div class="stream-controls">
+      <span class="stream-channel-label" id="channel-label"></span>
+      <button class="btn" id="ctl-start">Start</button>
+      <button class="btn" id="ctl-skip">Skip Level</button>
+      <button class="btn" id="ctl-end">End Run</button>
+    </div>
+  </header>
+
+  <div class="stream-grid">
+    <div class="stream-left game-wrap">
+      <div class="stat-bar">
+        <div class="stat"><span class="label">Level</span><span class="value" id="st-level">—</span></div>
+        <div class="stat"><span class="label">Points</span><span class="value accent" id="st-points">0</span></div>
+        <div class="progress-track"><div class="progress-fill" id="st-progress"></div></div>
+        <div class="stat"><span class="label">Goal</span><span class="value" id="st-goal">—</span></div>
+        <div class="stat"><span class="label">Time</span><span class="value" id="st-timer">—</span></div>
+        <div class="progress-track"><div class="progress-fill time" id="st-timerbar"></div></div>
+      </div>
+      <div class="stream-board-panel">
+        <div class="board" id="board"></div>
+        <div class="sweep-banner" id="sweep">D-scan sweep — cloaked letters decloaked</div>
+        <div class="hint-strip" id="hints"></div>
+        <div class="jam-strip" id="jams"><span class="jam-note">Guesses in chat. Words found in this transmission are listed here.</span></div>
+      </div>
+      <div class="overlay-screen visible" id="idle">
+        <div class="big">Words in <span class="accent">Local</span></div>
+        <p class="sub" id="idle-sub">Waiting for the run to start. Press Start.</p>
+        <button class="btn btn-primary" id="idle-start" style="margin-top:18px">Start Run</button>
+      </div>
+      <div class="overlay-screen" id="countdown"><div class="count" id="count-num">3</div><p class="sub">Chat — get ready to decode!</p></div>
+      <div class="stream-levelup-banner" id="levelup"><div class="txt" id="levelup-txt">LEVEL CLEARED</div></div>
+    </div>
+
+    <div class="stream-right">
+      <div class="lb-panel">
+        <div class="lb-title">Top finders this run</div>
+        <div id="lb"></div>
+      </div>
+      <div class="feed-panel" id="feed"><div class="feed-title">Transmissions decoded</div></div>
+    </div>
+  </div>
+
+  <div class="stream-end-banner" id="end">
+    <div class="big" style="font-size:2.6rem;font-weight:700">Local <span class="accent" style="color:var(--accent)">collapsed</span></div>
+    <div class="results-line" id="end-line" style="margin-top:10px"></div>
+    <div class="podium" id="podium"></div>
+    <button class="btn btn-primary" id="end-restart" style="margin-top:24px">New Run</button>
+  </div>
+
+  <script src="words.js?v=1"></script>
+  <script src="app.js?v=1"></script>
+  <script src="chat.js?v=1"></script>
+  <script>
+  (function () {
+    'use strict';
+
+    var $ = function (id) { return document.getElementById(id); };
+    var sfx = WILGame.sfx();
+    var API_BASE = 'https://api.rustybot.co.uk';
+
+    var params = new URLSearchParams(location.search);
+    var sessionKey = params.get('s') || '';
+    var manualTw = (params.get('tw') || '').trim();
+    var manualKick = (params.get('kick') || '').trim();
+    var wantTransparent = params.get('transparent') === '1';
+    if (wantTransparent) document.body.classList.add('transparent');
+
+    var cfg = {
+      time: Math.max(45, Math.min(240, Number(params.get('time')) || 90)),
+      jam: Math.max(5, Math.min(60, Number(params.get('jam')) || 20)),
+      ann: params.get('ann') !== '0',
+      auto: params.get('auto') === '1',
+      cats: (params.get('cats') || 'slang,hulls,mods,systems').split(',').filter(function (c) {
+        return ['slang', 'hulls', 'mods', 'systems'].indexOf(c) !== -1;
+      })
+    };
+
+    var session = { twitch: null, kick: null };
+
+    // ------------------------------------------------------------- game ---
+    var game = WILGame.create({
+      mode: 'stream',
+      pools: cfg.cats.length ? cfg.cats : null,
+      levelSeconds: cfg.time,
+      jamMs: cfg.jam * 1000
+    });
+
+    // ------------------------------------------------------------ render ---
+    var warpTimer = null, levelupTimer = null;
+
+    function fmtTime(t) {
+      var s = Math.max(0, Math.ceil(t));
+      return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    }
+
+    function renderBoard() {
+      var el = $('board');
+      el.innerHTML = '';
+      game.state.board.forEach(function (tile) {
+        var d = document.createElement('div');
+        d.className = 'tile pop' + (tile.broken ? ' broken' : '') + (tile.cloaked ? ' cloaked' : '');
+        d.textContent = tile.ch;
+        el.appendChild(d);
+      });
+    }
+
+    function renderHints() {
+      var el = $('hints');
+      el.innerHTML = '';
+      var sorted = game.state.words.slice().sort(function (a, b) {
+        return a.entry.len - b.entry.len || a.entry.w.localeCompare(b.entry.w);
+      });
+      sorted.forEach(function (w) {
+        var d = document.createElement('span');
+        d.className = 'hint-slot' + (w.foundBy ? ' found' : '');
+        if (w.foundBy) {
+          d.textContent = w.entry.w;
+        } else {
+          d.textContent = '\u25A2'.repeat(w.entry.len);
+          var c = document.createElement('span');
+          c.className = 'cat'; c.textContent = w.entry.len + ' letters';
+          d.appendChild(c);
+        }
+        el.appendChild(d);
+      });
+    }
+
+    function renderJams() {
+      var el = $('jams');
+      el.innerHTML = '';
+      var now = Date.now();
+      var any = false;
+      for (var id in game.state.jams) {
+        var left = game.state.jams[id] - now;
+        if (left > 0) {
+          any = true;
+          var chip = document.createElement('span');
+          chip.className = 'jam-chip';
+          chip.innerHTML = '\u26A1 <span class="secs">' + Math.ceil(left / 1000) + 's</span>';
+          el.appendChild(chip);
+        }
+      }
+      if (!any) {
+        var n = document.createElement('span');
+        n.className = 'jam-note';
+        n.textContent = 'Guesses in chat. After a viewer finds a word they are ECM-jammed briefly.';
+        el.appendChild(n);
+      }
+    }
+
+    function renderLeaderboard() {
+      var el = $('lb');
+      el.innerHTML = '';
+      var top = game.topFinders(5);
+      if (!top.length) {
+        el.innerHTML = '<div class="lb-empty">No finds yet — chat has work to do.</div>';
+        return;
+      }
+      top.forEach(function (f, i) {
+        var row = document.createElement('div');
+        row.className = 'lb-row';
+        var rank = document.createElement('span');
+        rank.className = 'rank' + (i === 0 ? ' r1' : '');
+        rank.textContent = '#' + (i + 1);
+        var badge = document.createElement('span');
+        badge.className = 'platform-badge ' + (f.platform || 'solo');
+        badge.textContent = f.platform === 'kick' ? 'KICK' : (f.platform === 'twitch' ? 'TWITCH' : '?');
+        var name = document.createElement('span'); name.className = 'name'; name.textContent = f.name;
+        var pts = document.createElement('span'); pts.className = 'pts'; pts.textContent = f.points;
+        row.appendChild(rank); row.appendChild(badge); row.appendChild(name); row.appendChild(pts);
+        el.appendChild(row);
+      });
+    }
+
+    function addFeed(evt) {
+      var el = $('feed');
+      var row = document.createElement('div');
+      row.className = 'feed-row' + (evt.len >= 7 ? ' big-find' : '');
+      var badge = document.createElement('span');
+      badge.className = 'platform-badge ' + (evt.user.platform || 'solo');
+      badge.textContent = evt.user.platform === 'kick' ? 'KICK' : (evt.user.platform === 'twitch' ? 'TWITCH' : '?');
+      var w = document.createElement('span'); w.className = 'word'; w.textContent = evt.word;
+      var b = document.createElement('span'); b.className = 'by'; b.textContent = evt.user.name;
+      var p = document.createElement('span'); p.className = 'pts'; p.textContent = '+' + evt.points;
+      row.appendChild(badge); row.appendChild(w); row.appendChild(b); row.appendChild(p);
+      el.appendChild(row);
+      while (el.children.length > 40) el.removeChild(el.children[1]);
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function refreshStats() {
+      var st = game.state;
+      $('st-level').textContent = st.level || '—';
+      $('st-points').textContent = st.points;
+      $('st-goal').textContent = st.goal || '—';
+      $('st-progress').style.width = st.goal ? Math.min(100, (st.points / st.goal) * 100) + '%' : '0%';
+      $('st-timer').textContent = fmtTime(st.timeLeft);
+      var tb = $('st-timerbar');
+      tb.style.width = st.timeLeft ? (st.timeLeft / cfg.time) * 100 + '%' : '0%';
+      tb.classList.toggle('low', st.timeLeft < 15);
+    }
+
+    // ------------------------------------------------------ announcements ---
+    var lastAnnounce = 0;
+    function announce(text, force) {
+      if (!cfg.ann || !sessionKey) return;
+      var now = Date.now();
+      if (!force && now - lastAnnounce < 5000) return;
+      lastAnnounce = now;
+      var platforms = [];
+      if (session.twitch) platforms.push('twitch');
+      if (session.kick) platforms.push('kick');
+      platforms.forEach(function (platform) {
+        fetch(API_BASE + '/api/words/announce/' + encodeURIComponent(sessionKey), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ platform: platform, text: text })
+        }).catch(function () { /* announcements are best-effort */ });
+      });
+    }
+
+    // --------------------------------------------------------- game flow ---
+    function showIdle(sub) {
+      $('idle-sub').textContent = sub || 'Waiting for the run to start. Press Start.';
+      $('idle').classList.add('visible');
+      $('end').classList.remove('visible');
+    }
+
+    function startCountdown() {
+      $('idle').classList.remove('visible');
+      $('end').classList.remove('visible');
+      $('countdown').classList.add('visible');
+      var n = 3;
+      $('count-num').textContent = n;
+      sfx.start();
+      var iv = setInterval(function () {
+        n--;
+        if (n <= 0) {
+          clearInterval(iv);
+          $('countdown').classList.remove('visible');
+          beginRun();
+          return;
+        }
+        $('count-num').textContent = n;
+      }, 900);
+    }
+
+    function beginRun() {
+      $('feed').innerHTML = '<div class="feed-title">Transmissions decoded</div>';
+      $('jams').innerHTML = '';
+      $('lb').innerHTML = '<div class="lb-empty">No finds yet — chat has work to do.</div>';
+      game.start();
+      announce('🚀 Words in Local is live! Find the EVE words hiding in the letters — type them in chat!', true);
+    }
+
+    function showEnd(results) {
+      $('end-line').innerHTML = 'Level <strong>' + results.level + '</strong> · <strong>' + results.wordsFound + '</strong> words decoded · <strong>' + results.totalPoints.toLocaleString() + '</strong> points' +
+        (results.bestWord ? ' · best find <strong>' + results.bestWord.word + '</strong> by <strong>' + results.bestWord.by + '</strong>' : '');
+      var pod = $('podium');
+      pod.innerHTML = '';
+      results.top.forEach(function (f, i) {
+        var card = document.createElement('div');
+        card.className = 'podium-card' + (i === 0 ? ' first' : '');
+        card.innerHTML = '<div class="place">#' + (i + 1) + '</div><div class="pname"></div><div class="ppts">' + f.points.toLocaleString() + '</div>';
+        card.querySelector('.pname').textContent = f.name;
+        pod.appendChild(card);
+      });
+      $('end').classList.add('visible');
+      var topTxt = results.top[0] ? results.top[0].name + ' (' + results.top[0].points.toLocaleString() + ')' : 'nobody found anything';
+      announce('💀 Local collapsed at Level ' + results.level + '. Top finder: ' + topTxt, true);
+    }
+
+    game.on(function (evt) {
+      var st = game.state;
+      if (evt.type === 'level') {
+        renderBoard(); renderHints(); renderJams();
+      } else if (evt.type === 'find') {
+        addFeed(evt); renderHints(); renderLeaderboard();
+        sfx[evt.len >= 8 ? 'bigFind' : 'found']();
+        var verbs = evt.len >= 8 ? '🔥 decoded' : '🎯 found';
+        announce(verbs === '🔥 decoded'
+          ? '🔥 ' + evt.user.name + ' decoded ' + evt.word + ' (+ ' + evt.points + ')!'
+          : '🎯 ' + evt.user.name + ' found ' + evt.word + ' (+ ' + evt.points + ')');
+      } else if (evt.type === 'levelup') {
+        $('levelup-txt').textContent = 'LEVEL ' + evt.level + ' CLEARED';
+        $('levelup').classList.add('visible');
+        sfx.levelup();
+        announce('🚀 Level ' + evt.level + ' cleared — warping deeper!');
+        clearTimeout(levelupTimer);
+        levelupTimer = setTimeout(function () { $('levelup').classList.remove('visible'); }, 1600);
+        clearTimeout(warpTimer);
+        warpTimer = setTimeout(function () {
+          $('levelup').classList.remove('visible');
+          game.completeWarp();
+        }, 2200);
+      } else if (evt.type === 'sweep') {
+        $('sweep').classList.toggle('visible', evt.open);
+        document.querySelectorAll('#board .tile.cloaked').forEach(function (t) {
+          t.classList.toggle('open', evt.open);
+        });
+      } else if (evt.type === 'end') {
+        showEnd(evt.results);
+        sfx.fail();
+      } else if (evt.type === 'tick') {
+        renderJams();
+      }
+      refreshStats();
+    });
+
+    setInterval(function () { if (game.state.phase === 'playing') game.tick(); }, 250);
+
+    // controls (usable via OBS Interact)
+    $('ctl-start').addEventListener('click', function () {
+      if (game.state.phase === 'idle' || game.state.phase === 'ended') startCountdown();
+    });
+    $('idle-start').addEventListener('click', startCountdown);
+    $('ctl-skip').addEventListener('click', function () {
+      if (game.state.phase === 'playing') {
+        game.state.points = game.state.goal; // next tick warps
+      }
+    });
+    $('ctl-end').addEventListener('click', function () {
+      if (game.state.phase === 'playing' || game.state.phase === 'warp') game.end('manual');
+    });
+    $('end-restart').addEventListener('click', startCountdown);
+
+    // -------------------------------------------------------------- chat ---
+    var chat = WILChat.createChat({
+      onMessage: function (msg) {
+        // Ignore messages that are clearly bot commands.
+        if (msg.text.charAt(0) === '!') return;
+        game.guess(msg.text, { id: msg.platform + ':' + msg.login, name: msg.name, platform: msg.platform });
+      },
+      onStatus: function (platform, status) {
+        var chip = $(platform === 'twitch' ? 'chip-twitch' : 'chip-kick');
+        var label = platform === 'twitch' ? 'Twitch' : 'Kick';
+        var map = {
+          live: [platform, label + ' live'],
+          connecting: ['connecting', label + ' connecting…'],
+          error: ['error', label + ' lookup failed'],
+          offline: ['offline', label + ' offline']
+        };
+        var m = map[status] || map.offline;
+        chip.className = 'status-chip ' + m[0];
+        chip.innerHTML = '<span class="dot"></span>' + m[1];
+      }
+    });
+
+    function applyChannels() {
+      var labels = [];
+      if (session.twitch) { chat.setTwitch(session.twitch); labels.push('TW ' + session.twitch); }
+      else if (manualTw) { chat.setTwitch(manualTw); labels.push('TW ' + manualTw); }
+      var kickId = (session.kickChatroomId || (session.kick && session.kick.chatroomId)) || null;
+      if (kickId) { chat.setKick(kickId); labels.push('Kick ' + (session.kick || kickId)); }
+      else if (manualKick) {
+        chat.resolveKickChannel(manualKick).then(function (info) {
+          if (info && info.chatroomId) { chat.setKick(info.chatroomId); labels.push('Kick ' + manualKick); }
+          $('channel-label').textContent = labels.join(' · ');
+        }).catch(function () {
+          var chip = $('chip-kick');
+          chip.className = 'status-chip error';
+          chip.innerHTML = '<span class="dot"></span>Kick lookup failed';
+        });
+      }
+      $('channel-label').textContent = labels.join(' · ');
+      if (cfg.auto && (game.state.phase === 'idle')) {
+        setTimeout(startCountdown, 6000);
+      }
+    }
+
+    function fetchJson(url) {
+      return fetch(url, { cache: 'no-store' }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      });
+    }
+
+    (function boot() {
+      if (sessionKey) {
+        fetchJson(API_BASE + '/api/words/session/' + encodeURIComponent(sessionKey)).then(function (info) {
+          session = info;
+          applyChannels();
+        }).catch(function () {
+          $('idle-sub').textContent = 'Could not reach the RustyBot API for session ' + sessionKey + ' — falling back to manual mode.';
+          applyChannels();
+        });
+      } else {
+        applyChannels();
+      }
+    })();
+  })();
+  </script>
+</body>
+</html>
