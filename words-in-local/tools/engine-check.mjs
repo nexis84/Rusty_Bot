@@ -95,8 +95,10 @@ check('advanced to level 2', game.state.level === 2 && game.state.phase === 'pla
 check('total points carried', game.state.totalPoints > 0);
 
 console.log('— timeout ends the run —');
-// push timeLeft to zero via repeated ticks
-for (let i = 0; i < 400 && game.state.phase === 'playing'; i++) game.tick();
+// push timeLeft to zero via repeated ticks (early levels now run 150s+, so
+// jump close to the end and tick it out)
+game.state.timeLeft = 0.5;
+for (let i = 0; i < 10 && game.state.phase === 'playing'; i++) game.tick();
 check('run ended', game.state.phase === 'ended');
 check('results populated', !!game.state.results && Array.isArray(game.state.results.top));
 check('end reason timeout', game.state.results.reason === 'timeout');

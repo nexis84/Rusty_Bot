@@ -114,9 +114,9 @@
         <h3><span class="step-num">2</span>Game settings</h3>
         <div class="settings-grid">
           <div class="setting">
-            <label for="set-time">Level timer (seconds)</label>
+            <label for="set-time">Base level timer (seconds)</label>
             <input type="number" id="set-time" min="45" max="240" step="5" value="90">
-            <span class="setting-note">Hit the goal before this dies</span>
+            <span class="setting-note">First levels get up to +60s extra</span>
           </div>
           <div class="setting">
             <label for="set-jam">ECM jam (seconds)</label>
@@ -321,7 +321,7 @@
       $('solo-progress').style.width = st.goal ? Math.min(100, (st.points / st.goal) * 100) + '%' : '0%';
       $('solo-timer').textContent = fmtTime(st.timeLeft);
       var tb = $('solo-timerbar');
-      tb.style.width = st.timeLeft ? (st.timeLeft / solo.config.levelSeconds) * 100 + '%' : '0%';
+      tb.style.width = st.timeLeft && st.timeTotal ? (st.timeLeft / st.timeTotal) * 100 + '%' : '0%';
       tb.classList.toggle('low', st.timeLeft < 15);
     });
 

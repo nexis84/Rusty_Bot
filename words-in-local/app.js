@@ -39,11 +39,18 @@
 
   // ------------------------------------------------------- level design ---
   // Difficulty ramps slowly: early levels pick short, iconic words
-  // (marked `common` in the dictionary) with low goal shares; later levels
-  // allow longer anchors, obscure words, more broken letters and tougher
-  // goal shares.
+  // (marked `common` in the dictionary), get extra time and a lower goal
+  // share; later levels allow longer anchors, obscure words, more broken
+  // letters and tougher goal shares.
   function goalShare(level) {
-    return Math.min(0.7, 0.52 + (level - 1) * 0.012);
+    return Math.min(0.7, 0.48 + (level - 1) * 0.012);
+  }
+  // Extra seconds for the first rounds so chat can warm up.
+  function levelTimeBonus(level) {
+    if (level <= 2) return 60;
+    if (level <= 4) return 40;
+    if (level <= 6) return 20;
+    return 0;
   }
   function brokenCount(level) {
     if (level >= 9) return 2;
@@ -85,6 +92,7 @@
       points: 0,                // points this level
       totalPoints: 0,
       goal: 0,
+      timeTotal: 0,             // total seconds for the current level
       timeLeft: 0,
       board: [],                // [{ch, broken}]
       words: [],                // [{entry, hinted, foundBy, foundAt}]
@@ -121,21 +129,27 @@
     })();
 
     function drawFillLetter(rng, counts) {
-      // Sample the dictionary letter distribution; skip letters already at 3
-      // on the board so one letter cannot dominate.
-      for (var tries = 0; tries < 24; tries++) {
+      // Sample the dictionary letter distribution; skip letters already
+      // twice on the board so one letter cannot dominate the fill.
+      for (var tries = 0; tries < 30; tries++) {
         var roll = rng() * fillWeights.total;
         var acc = 0, ch;
         for (ch in fillWeights.freq) {
           acc += fillWeights.freq[ch];
           if (roll <= acc) {
-            if ((counts[ch] || 0) >= 3) break;
+            if ((counts[ch] || 0) >= 2) break;
             return ch;
           }
         }
       }
+      // Fallback: the least-used letter on the board.
       var keys = Object.keys(fillWeights.freq);
-      return keys[Math.floor(rng() * keys.length)];
+      var best = keys[0], bestCount = Infinity;
+      keys.forEach(function (k) {
+        var c = counts[k] || 0;
+        if (c < bestCount) { bestCount = c; best = k; }
+      });
+      return best;
     }
 
     function canSpell(entry, counts) {
@@ -158,11 +172,20 @@
 
     function pickAnchor(rng, level) {
       var range = anchorRange(level);
-      var pool = [];
-      for (var i = 0; i < dict.words.length; i++) {
-        var w = dict.words[i];
-        if (w.len >= range[0] && w.len <= range[1]) pool.push(w);
-      }
+      // Rotate the anchor category across levels so ship names, slang, mods
+      // and systems all show up regularly instead of slang dominating.
+      var cats = dict.poolKeys;
+      var preferred = cats[(level - 1) % cats.length];
+      var buildPool = function (entries) {
+        var pool = [];
+        for (var i = 0; i < entries.length; i++) {
+          var w = entries[i];
+          if (w.len >= range[0] && w.len <= range[1]) pool.push(w);
+        }
+        return pool;
+      };
+      var pool = buildPool(dict.perPool[preferred] || []);
+      if (!pool.length) pool = buildPool(dict.words);
       if (!pool.length) pool = dict.words.slice();
       // Early levels bias towards the curated "iconic" words.
       var chance = commonChance(level);
@@ -237,7 +260,8 @@
         return { entry: f.entry, hinted: false, foundBy: null, foundAt: 0 };
       });
       state.jams = {};
-      state.timeLeft = cfg.levelSeconds;
+      state.timeTotal = Math.round(cfg.levelSeconds) + levelTimeBonus(level);
+      state.timeLeft = state.timeTotal;
       state.phase = 'playing';
       emit({ type: 'level', level: level, board: state.board, count: state.words.length });
     }
@@ -458,6 +482,7 @@
     create: create,
     wordPoints: wordPoints,
     goalShare: goalShare,
+    levelTimeBonus: levelTimeBonus,
     mulberry32: mulberry32,
     hashSeed: hashSeed,
     sfx: sfx

@@ -232,7 +232,7 @@
       $('st-progress').style.width = st.goal ? Math.min(100, (st.points / st.goal) * 100) + '%' : '0%';
       $('st-timer').textContent = fmtTime(st.timeLeft);
       var tb = $('st-timerbar');
-      tb.style.width = st.timeLeft ? (st.timeLeft / cfg.time) * 100 + '%' : '0%';
+      tb.style.width = st.timeLeft && st.timeTotal ? (st.timeLeft / st.timeTotal) * 100 + '%' : '0%';
       tb.classList.toggle('low', st.timeLeft < 15);
       updateHintChip();
     }

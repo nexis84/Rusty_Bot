@@ -34,13 +34,16 @@ RustyBot users). Without a link the overlay still runs, just overlay-only.
 
 - Board: 9 letters, generated per level from a seed (`hashSeed(runSeed, level)`).
 - Difficulty ramps slowly: early levels anchor on short **iconic** words
-  (the `common` list in `words.js`) with a low goal share; later levels allow
-  longer anchors, obscure words and more broken letters.
-- Dictionary: `words.js` — 682 curated EVE words in 4 pools (slang 205,
-  hulls 338 from the SDE ship list, modules 76, systems/regions 63). Only real
-  EVE terms count; there is no general dictionary.
+  (the `common` list in `words.js`), get **+60s/+40s/+20s bonus time**
+  (levels 1-2/3-4/5-6) and a low goal share; later levels allow longer
+  anchors, obscure words and more broken letters. The anchor category
+  rotates per level so ships, slang, mods and systems all appear regularly.
+- Dictionary: `words.js` — 724 curated EVE words in 4 pools (slang 205,
+  hulls 342 from the SDE ship list, modules 76, systems & regions 101 —
+  famous systems, trade hubs and every region from the SDE). Only real EVE
+  terms count; there is no general dictionary.
 - Points: ≤4 letters ×10 · 5-6 ×12 · 7 ×15 · 8+ ×25 per letter.
-- Goal: 52-70% of the board's findable points (self-balancing; every level is
+- Goal: 48-70% of the board's findable points (self-balancing; every level is
   winnable). Board quality floor: ≥4-5 words, ≥240 points.
 - Timer: 90s default (45-240 configurable). Timer death ends the run with a
   **Pod destroyed** screen.
