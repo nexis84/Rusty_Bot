@@ -154,7 +154,7 @@
         } else {
           d.textContent = (w.hinted ? w.entry.w.charAt(0) : '') + '\u25A2'.repeat(w.entry.len - (w.hinted ? 1 : 0));
           var c = document.createElement('span');
-          c.className = 'cat'; c.textContent = (w.hinted ? 'starts with ' + w.entry.w.charAt(0) + ' · ' : '') + w.entry.len + ' letters';
+          c.className = 'cat'; c.textContent = (w.hinted ? 'starts with ' + w.entry.w.charAt(0) + ' · ' : '') + w.entry.cat + ' · ' + w.entry.len + ' letters';
           d.appendChild(c);
         }
         el.appendChild(d);

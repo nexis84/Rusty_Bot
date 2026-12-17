@@ -120,7 +120,7 @@
           </div>
           <div class="setting">
             <label for="set-jam">ECM jam (seconds)</label>
-            <input type="number" id="set-jam" min="5" max="60" step="1" value="20">
+            <input type="number" id="set-jam" min="5" max="60" step="1" value="12">
             <span class="setting-note">Lockout after a viewer finds a word</span>
           </div>
           <div class="setting">
@@ -232,7 +232,7 @@
         } else {
           d.textContent = (w.hinted ? w.entry.w.charAt(0) : '') + '\u25A2'.repeat(w.entry.len - (w.hinted ? 1 : 0));
           var c2 = document.createElement('span');
-          c2.className = 'cat'; c2.textContent = (w.hinted ? 'starts with ' + w.entry.w.charAt(0) + ' · ' : '') + w.entry.len + ' letters';
+          c2.className = 'cat'; c2.textContent = (w.hinted ? 'starts with ' + w.entry.w.charAt(0) + ' · ' : '') + w.entry.cat + ' · ' + w.entry.len + ' letters';
           d.appendChild(c2);
         }
         el.appendChild(d);
@@ -486,7 +486,8 @@
     function saveSetup(s) { localStorage.setItem(SETUP_KEY, JSON.stringify(s)); }
     var setup = loadSetup();
     $('set-time').value = setup.time || 90;
-    $('set-jam').value = setup.jam || 20;
+    // One-time migration: browsers holding the old jam default (20) move to 12.
+    $('set-jam').value = setup.jam === 20 ? 12 : (setup.jam || 12);
     $('set-hint').value = setup.hint || 45;
     $('set-break').value = setup.brk || 15;
     $('set-ann').value = setup.ann === '0' ? '0' : '1';
@@ -499,7 +500,7 @@
     function collectSettings() {
       var s = {
         time: Math.max(45, Math.min(240, Number($('set-time').value) || 90)),
-        jam: Math.max(5, Math.min(60, Number($('set-jam').value) || 20)),
+        jam: Math.max(5, Math.min(60, Number($('set-jam').value) || 12)),
         hint: Math.max(10, Math.min(120, Number($('set-hint').value) || 45)),
         brk: Math.max(5, Math.min(60, Number($('set-break').value) || 15)),
         ann: $('set-ann').value,

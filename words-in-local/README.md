@@ -43,13 +43,14 @@ RustyBot users). Without a link the overlay still runs, just overlay-only.
   famous systems, trade hubs and every region from the SDE). Only real EVE
   terms count; there is no general dictionary.
 - Points: ≤4 letters ×10 · 5-6 ×12 · 7 ×15 · 8+ ×25 per letter.
-- Goal: 48-70% of the board's findable points (self-balancing; every level is
-  winnable). Board quality floor: ≥4-5 words, ≥240 points.
+- Goal: 42-66% of the board's findable points (self-balancing; every level is
+  winnable; the first three levels sit at 42%). Board quality floor:
+  ≥4-5 words, ≥240 points.
 - Timer: 90s default (45-240 configurable). Timer death ends the run with a
   **Pod destroyed** screen.
 - **Break between levels**: after a level clears, a countdown break (10s solo,
   5-60s configurable in streamer setup) shows a level summary — skippable.
-- ECM jam: 20s lockout after a find (streamer) / 5s (solo), configurable.
+- ECM jam: 12s lockout after a find (streamer) / 3s (solo), configurable.
 - Twists: level 3+ one **broken** letter (unusable, red), level 9+ two.
 - **Hints**: solo has a 💡 Hint button (30s cooldown); streamer mode viewers
   type `!hint` in chat (global cooldown, 10-120s configurable, default 45s).

@@ -43,7 +43,8 @@
   // share; later levels allow longer anchors, obscure words, more broken
   // letters and tougher goal shares.
   function goalShare(level) {
-    return Math.min(0.7, 0.48 + (level - 1) * 0.012);
+    if (level <= 3) return 0.42;
+    return Math.min(0.66, 0.44 + (level - 3) * 0.011);
   }
   // Extra seconds for the first rounds so chat can warm up.
   function levelTimeBonus(level) {
@@ -81,7 +82,7 @@
     var cfg = {
       boardSize: Math.max(7, Math.min(12, opts.boardSize || 9)),
       levelSeconds: Math.max(30, Math.min(240, opts.levelSeconds || 90)),
-      jamMs: Math.max(0, Math.min(60000, opts.jamMs !== undefined ? opts.jamMs : (mode === 'stream' ? 20000 : 5000))),
+      jamMs: Math.max(0, Math.min(60000, opts.jamMs !== undefined ? opts.jamMs : (mode === 'stream' ? 12000 : 3000))),
       goalScale: opts.goalScale || 1
     };
 
