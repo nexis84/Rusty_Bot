@@ -256,6 +256,7 @@ input::placeholder { color: var(--dim-2); }
 
 /* board */
 .board {
+  position: relative;
   display: flex;
   gap: 10px;
   justify-content: center;
@@ -314,17 +315,22 @@ input::placeholder { color: var(--dim-2); }
 }
 .tile.cloaked.open::after { content: none; }
 .sweep-banner {
-  text-align: center;
-  font-size: 0.78rem;
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 6;
+  white-space: nowrap;
+  pointer-events: none;
+  font-size: 0.72rem;
   letter-spacing: 2px;
   text-transform: uppercase;
   color: var(--accent);
-  background: var(--accent-soft);
+  background: #141414;
   border: 1px solid var(--accent-dim);
-  border-radius: 6px;
-  padding: 4px 10px;
-  margin: 8px auto 0;
-  width: fit-content;
+  border-radius: 20px;
+  padding: 3px 14px;
+  box-shadow: 0 0 14px rgba(232, 217, 0, 0.25);
   display: none;
 }
 .sweep-banner.visible { display: block; animation: sweep-in 0.4s; }

@@ -50,8 +50,7 @@
           <div class="stat"><span class="label">Time</span><span class="value" id="solo-timer">—</span></div>
           <div class="progress-track"><div class="progress-fill time" id="solo-timerbar"></div></div>
         </div>
-        <div class="board" id="solo-board"></div>
-        <div class="sweep-banner" id="solo-sweep">D-scan sweep — cloaked letters decloaked</div>
+        <div class="board" id="solo-board"><div class="sweep-banner" id="solo-sweep">D-scan sweep — cloaked letters decloaked</div></div>
         <div class="hint-strip" id="solo-hints"></div>
         <div class="jam-strip" id="solo-jams"><span class="jam-note">Find a word to score — you get jammed for a few seconds after each find.</span></div>
         <div class="feed-panel" id="solo-feed">
@@ -187,7 +186,8 @@
     }
 
     function renderBoard(el, board) {
-      el.innerHTML = '';
+      // Keep non-tile children (the floating sweep tab) intact.
+      el.querySelectorAll('.tile').forEach(function (t) { t.remove(); });
       board.forEach(function (tile) {
         var d = document.createElement('div');
         d.className = 'tile pop' + (tile.broken ? ' broken' : '') + (tile.cloaked ? ' cloaked' : '');
