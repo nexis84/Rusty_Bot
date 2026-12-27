@@ -66,11 +66,22 @@ const ssStore = makeStore();
 // Mock fetch: captures waypoint pushes; optional queued responses for error tests.
 const pushCalls = [];
 let pushQueue = [];
+// Optional ESI /route/ handler: (from, to, url) => ids array | { status, body }
+let routeHandler = null;
+const routeCalls = [];
 function jsonRes(status, body) {
     return { ok: status >= 200 && status < 300, status, headers: { get: () => null }, json: async () => body };
 }
 const mockFetch = async (url, init) => {
     const u = String(url);
+    const rm = u.match(/\/route\/(\d+)\/(\d+)\//);
+    if (rm) {
+        routeCalls.push({ from: Number(rm[1]), to: Number(rm[2]), url: u, headers: (init && init.headers) || {} });
+        if (!routeHandler) return jsonRes(200, []);
+        const out = await routeHandler(Number(rm[1]), Number(rm[2]), u);
+        if (out && !Array.isArray(out) && typeof out === 'object' && 'status' in out) return jsonRes(out.status, out.body);
+        return jsonRes(200, out || []);
+    }
     if (u === PUSH_URL) {
         const body = JSON.parse(init.body);
         pushCalls.push({ url: u, method: init.method, headers: init.headers, body });
@@ -125,6 +136,7 @@ const code = files.map(f => fs.readFileSync(path.join(PI_DIR, f), 'utf8')).join(
       ' get sendFinderRoute() { return sendFinderRoute; },' +
       ' get resumeFinderSession() { return resumeFinderSession; },' +
       ' get pushRouteToClient() { return pushRouteToClient; },' +
+      ' get buildSmartAnchors() { return buildSmartAnchors; },' +
       ' get updateSsoUI() { return updateSsoUI; },' +
       ' get clearFinderSnapshot() { return clearFinderSnapshot; },' +
       ' get loadPendingRouteSend() { return loadPendingRouteSend; },' +
@@ -235,6 +247,52 @@ function check(cond, label, detail) {
         'status confirms route sent to the character', els.finderRouteStatus.textContent);
     check(els.finderRouteStatus.classList.contains('ok') && !els.finderRouteStatus.classList.contains('hidden'),
         'status styled as success and visible');
+
+    // ---- Smart anchors (same algorithm as Rusty Routes) ----
+    const o = 30000142, a = 30000144, b = 30000145, d = 30000146;
+    routeCalls.length = 0;
+    routeHandler = (from, to) => {
+        if (from === o && to === d) return [o, 99999999, d]; // client route deviates from the plan
+        if (from === a && to === d) return [a, b, d];        // required leg matches the planned tail
+        return [];
+    };
+    const anchorsDev = await T.buildSmartAnchors([o, a, b, d], 'shortest');
+    check(Array.isArray(anchorsDev) && anchorsDev.length === 3 && anchorsDev[0] === o && anchorsDev[1] === a && anchorsDev[2] === d,
+        'smart anchors keep an intermediate anchor where the client route deviates', JSON.stringify(anchorsDev));
+    check(routeCalls.length >= 1
+        && routeCalls[0].url === 'https://esi.evetech.net/latest/route/30000142/30000146/?flag=shortest&datasource=tranquility',
+        'uses the ESI /route/ endpoint with flag=shortest (like Rusty Routes)', routeCalls[0] && routeCalls[0].url);
+    routeHandler = (from, to) => (from === o && to === d) ? [o, a, b, d] : [];
+    const anchorsMatch = await T.buildSmartAnchors([o, a, b, d], 'shortest');
+    check(Array.isArray(anchorsMatch) && anchorsMatch.length === 2 && anchorsMatch[0] === o && anchorsMatch[1] === d,
+        'smart anchors collapse to origin + destination when client routing matches', JSON.stringify(anchorsMatch));
+    const anchorsShort = await T.buildSmartAnchors([o, a], 'shortest');
+    check(anchorsShort === null, 'two-system plan falls back to the full chain (same as Rusty Routes)');
+    routeHandler = () => ({ status: 500, body: { error: 'boom' } });
+    const anchorsErr = await T.buildSmartAnchors([o, a, b, d], 'shortest');
+    check(anchorsErr === null, 'ESI route failure falls back to the full chain');
+    routeHandler = null;
+
+    // ---- Smart push integration: only the anchors reach the EVE client ----
+    const longGroup = singleRows.find(g => g.systems.length === 1 && g.systems[0].route.length >= 4);
+    check(!!longGroup, 'found a multi-jump single plan for smart push');
+    if (longGroup) {
+        const longGroupRoute = T.buildCardRoute(longGroup);
+        routeHandler = (from, to) => (from === longGroupRoute[0] && to === longGroupRoute[longGroupRoute.length - 1])
+            ? longGroupRoute.slice() : [];
+        pushCalls.length = 0;
+        const okSmart = await T.sendFinderRoute(longGroupRoute, { key: T.groupKey(longGroup), label: 'Smart' });
+        check(okSmart === true, 'smart send succeeds');
+        const smartCall = pushCalls[pushCalls.length - 1];
+        check(pushCalls.length === 1 && !!smartCall && smartCall.body.systems.length === 2
+            && smartCall.body.systems[0] === longGroupRoute[0]
+            && smartCall.body.systems[1] === longGroupRoute[longGroupRoute.length - 1],
+            'smart push sends only origin + destination instead of every hop',
+            smartCall ? JSON.stringify(smartCall.body.systems) + ' planned=' + longGroupRoute.length : 'no push');
+        if (smartCall) check(smartCall.body.clear_first === true, 'smart push clears existing waypoints');
+        check(els.finderRouteStatus.textContent.includes('(2 waypoints)'), 'status reports the anchor waypoint count', els.finderRouteStatus.textContent);
+        routeHandler = null;
+    }
 
     // ---- Chunking: 51 waypoints -> 50 + 1 ----
     pushCalls.length = 0;

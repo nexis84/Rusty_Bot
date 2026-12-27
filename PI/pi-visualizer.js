@@ -6311,6 +6311,91 @@ function postWaypointChunk(accessToken, characterId, systems, clearFirst) {
     });
 }
 
+// Client-side ESI route lookup — the same call Rusty Routes uses to check the
+// path the EVE client will actually fly between two systems.
+const PI_ESI_HTTP = 'https://esi.evetech.net/latest';
+const PI_ROUTE_COMPAT_DATE = '2025-09-30'; // matches /route/ compat in Rusty Routes
+const PI_ROUTE_FLAG = 'shortest';          // Finder routes are shortest-jump gate paths
+
+async function esiClientRoute(originId, destId, flag) {
+    const f = flag || PI_ROUTE_FLAG;
+    const url = PI_ESI_HTTP + '/route/' + originId + '/' + destId +
+        '/?flag=' + encodeURIComponent(f) + '&datasource=tranquility';
+    const res = await fetch(url, {
+        headers: {
+            'User-Agent': 'RustyBot-PI/1.0',
+            'X-Compatibility-Date': PI_ROUTE_COMPAT_DATE
+        }
+    });
+    if (res.status === 404) return []; // ESI returns 404 when no route exists
+    if (!res.ok) throw new Error('ESI ' + res.status + ' GET /route');
+    return res.json();
+}
+
+// Smart push — same algorithm as Rusty Routes' buildSmartAnchors: keep only
+// the waypoints needed so the EVE client's own routing between them
+// reproduces the planned chain (origin -> ... -> destination, or a split-plan
+// tour). Returns anchor system ids (origin first) or null when the full chain
+// is already the best option (caller falls back to it).
+async function buildSmartAnchors(systemIds, flag) {
+    const ids = (systemIds || []).slice();
+    if (ids.length < 2) return null;
+    const last = ids.length - 1;
+    const anchors = [ids[0]];
+
+    const MAX_CALLS = 80;
+    const MAX_ANCHORS = 40;
+    let calls = 0;
+
+    let i = 0;
+    while (i < last) {
+        if (++calls > MAX_CALLS || anchors.length > MAX_ANCHORS) return null;
+
+        let route;
+        try { route = await esiClientRoute(ids[i], ids[last], flag); } catch (e) { return null; }
+        if (!Array.isArray(route) || route.length < 2) return null;
+
+        // Length of the common prefix between the client's route to the
+        // destination and the planned tail ids[i..last].
+        const tail = last - i + 1;
+        let common = 1;
+        while (common < route.length && common < tail && route[common] === ids[i + common]) common++;
+
+        if (common === route.length && common === tail) {
+            // Client routing already reproduces the whole remaining plan.
+            anchors.push(ids[last]);
+            break;
+        }
+
+        // Diverges (or the plan skips systems the client would fly through).
+        // Anchor at the last planned system that matched — never the current
+        // anchor itself, so every round makes progress.
+        let ci = i + Math.max(common - 1, 1);
+        if (ci > last) ci = last;
+
+        // Verify the leg to the candidate reproduces the planned prefix;
+        // step back one system at a time until it does. The floor (i + 1)
+        // is accepted as-is — a full-chain push flies the same step there.
+        while (ci > i + 1) {
+            if (++calls > MAX_CALLS) return null;
+            let leg;
+            try { leg = await esiClientRoute(ids[i], ids[ci], flag); } catch (e) { return null; }
+            if (Array.isArray(leg) && leg.length === ci - i + 1 &&
+                leg.every((v, k) => v === ids[i + k])) break;
+            ci--;
+        }
+
+        if (ids[ci] === anchors[anchors.length - 1]) return null; // no progress
+        anchors.push(ids[ci]);
+        i = ci;
+    }
+
+    if (anchors[anchors.length - 1] !== ids[last]) anchors.push(ids[last]);
+    // Only worth it when strictly fewer waypoints than the full chain.
+    if (anchors.length >= ids.length) return null;
+    return anchors;
+}
+
 // Push system ids to the EVE client autopilot in chunks of 50 (server limit).
 async function pushRouteToClient(routeIds) {
     const charId = piEsiAuth.getCurrentCharacter();
@@ -6505,7 +6590,15 @@ async function sendFinderRoute(routeIds, ctx = {}) {
     setFinderRouteStatus('Sending route to your EVE client\u2026');
 
     try {
-        const pushed = await pushRouteToClient(routeIds);
+        // Smart push (Rusty Routes): only the anchor waypoints needed so the
+        // EVE client's own routing reproduces the card's route. Falls back to
+        // the full chain when ESI routing is unavailable or no shorter.
+        let waypoints = routeIds;
+        try {
+            const anchors = await buildSmartAnchors(routeIds, PI_ROUTE_FLAG);
+            if (anchors && anchors.length) waypoints = anchors;
+        } catch (e) { /* fall back to the full chain */ }
+        const pushed = await pushRouteToClient(waypoints);
         const who = piEsiAuth.getCurrentCharacterName() || 'your EVE client';
         finderSendingKey = null;
         finderSentKey = ctx.key || null;
