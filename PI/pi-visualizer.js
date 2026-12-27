@@ -120,6 +120,8 @@ const elements = {
     uiScaleSelect: document.getElementById('uiScaleSelect'),
     fitView: document.getElementById('fitView'),
     topSsoBtn: document.getElementById('topSsoBtn'),
+    topSsoCharacter: document.getElementById('topSsoCharacter'),
+    topSsoCharacterName: document.getElementById('topSsoCharacterName'),
     welcomeSso: document.getElementById('welcomeSso'),
     welcomeSsoLogin: document.getElementById('welcomeSsoLogin'),
     marketLoading: document.getElementById('marketLoading'),
@@ -185,6 +187,7 @@ const elements = {
     finderNextBest: document.getElementById('finderNextBest'),
     finderNextBestGrid: document.getElementById('finderNextBestGrid'),
     finderKicker: document.getElementById('finderKicker'),
+    finderRouteStatus: document.getElementById('finderRouteStatus'),
     discordStatus: document.getElementById('discordStatus'),
     discordLinkBtn: document.getElementById('discordLinkBtn'),
     discordUnlinkBtn: document.getElementById('discordUnlinkBtn'),
@@ -417,6 +420,9 @@ function init() {
     console.log('Init complete');
     // Reflect SSO / product state on the Chain "Send to Finder" button
     toggleChainSendToFinder();
+    // Restore the last Finder search (survives the SSO round trip) and finish
+    // any "Send route" that was waiting on EVE login approval.
+    resumeFinderSession();
 }
 
 // Market data filter state
@@ -532,6 +538,7 @@ function setupEventListeners() {
         elements.topSsoBtn.addEventListener('click', () => {
             if (window.piEsiAuth && piEsiAuth.isAuthenticated()) {
                 piEsiAuth.logout();
+                clearFinderSnapshot();
                 AppState.finder.locationAuthNeeded = false;
                 AppState.finder.originSystemId = null;
                 AppState.finder.originSource = null;
@@ -592,6 +599,7 @@ function setupEventListeners() {
     if (elements.chainLogout) {
         elements.chainLogout.addEventListener('click', () => {
             piEsiAuth.logout();
+            clearFinderSnapshot();
             AppState.finder.locationAuthNeeded = false;
             AppState.finder.originSystemId = null;
             AppState.finder.originSource = null;
@@ -1200,6 +1208,7 @@ function setupColonies() {
     if (elements.coloniesLogout) {
         elements.coloniesLogout.addEventListener('click', () => {
             if (window.piEsiAuth) piEsiAuth.logout();
+            clearFinderSnapshot();
             showColoniesLoggedOut();
         });
     }
@@ -1395,6 +1404,19 @@ function updateSsoUI() {
             elements.topSsoBtn.innerHTML = '<i class="fas fa-sign-in-alt"></i> Sign in with SSO';
             elements.topSsoBtn.title = '';
             elements.topSsoBtn.classList.remove('logged-in');
+        }
+    }
+    // Top-bar character pill: which pilot is signed in through EVE SSO
+    if (!elements.topSsoCharacter) elements.topSsoCharacter = document.getElementById('topSsoCharacter');
+    if (!elements.topSsoCharacterName) elements.topSsoCharacterName = document.getElementById('topSsoCharacterName');
+    if (elements.topSsoCharacter) {
+        if (authed) {
+            const charName = piEsiAuth.getCurrentCharacterName() || 'pilot';
+            if (elements.topSsoCharacterName) elements.topSsoCharacterName.textContent = charName;
+            elements.topSsoCharacter.title = 'Character signed in with EVE SSO: ' + charName;
+            elements.topSsoCharacter.classList.remove('hidden');
+        } else {
+            elements.topSsoCharacter.classList.add('hidden');
         }
     }
     toggleChainSendToFinder();
@@ -5565,6 +5587,7 @@ function setFinderOrigin(systemId, source) {
     AppState.finder.originSystemId = systemId;
     AppState.finder.originSource = source;
     AppState.finder.expandedSpot = null;
+    setFinderRouteStatus('');
     const prefix = source === 'esi' ? 'Character: ' : 'Origin: ';
     const region = sys ? (PI_DATA.regions[sys.regionId] || '') : '';
     elements.finderOriginLabel.textContent = prefix + (sys ? sys.name : systemId) +
@@ -5622,6 +5645,7 @@ async function finderUseMyLocation() {
         }
         AppState.finder.locationAuthNeeded = false;
         elements.finderLocate.innerHTML = originalHtml;
+        clearFinderSnapshot();
         setFinderOrigin(loc.solar_system_id, 'esi');
     } catch (err) {
         if (/ESI Error 40[13]/.test(err.message) || /authorization/i.test(err.message)) {
@@ -5650,6 +5674,7 @@ function finderSetManualOrigin() {
         elements.finderOriginLabel.textContent = `System "${name}" not found`;
         return;
     }
+    clearFinderSnapshot();
     setFinderOrigin(sys.id, 'manual');
 }
 
@@ -5675,6 +5700,7 @@ async function runFindBestSystems() {
     AppState.finder.searchTerm = '';
     if (elements.finderSystemSearch) elements.finderSystemSearch.value = '';
     setFinderStatus(elements.finderSpotResults, '');
+    setFinderRouteStatus('');
 
     if (!window.piEsiAuth || !piEsiAuth.isAuthenticated()) {
         setFinderStatus(elements.finderSpotResults, 'Sign in with EVE SSO first.');
@@ -5703,6 +5729,7 @@ async function runFindBestSystems() {
         AppState.finder.bestStats = null;
         AppState.finder.spotProductName = getMaterialById(productId).name;
         renderFinderSpotResults();
+        saveFinderSnapshot();
     } catch (err) {
         console.error('Find best systems failed:', err);
         setFinderStatus(elements.finderSpotResults, err.message);
@@ -5738,6 +5765,7 @@ async function runProfitScan() {
     AppState.finder.searchTerm = '';
     if (elements.finderSystemSearch) elements.finderSystemSearch.value = '';
     setFinderStatus(elements.finderProfitResults, '');
+    setFinderRouteStatus('');
     elements.finderProgress.classList.add('hidden');
 
     if (!window.piEsiAuth || !piEsiAuth.isAuthenticated()) {
@@ -5858,6 +5886,7 @@ async function runProfitScan() {
             `Best sell: ${best.mat.name} (${formatISK(best.profit)} ISK/batch on ${jitaName}) - ${rows.length} plan${rows.length === 1 ? '' : 's'} cover it fully, shown on the main canvas${skipped}`);
         resetViewport();
         setViewMode('finder');
+        saveFinderSnapshot();
     } catch (err) {
         console.error('Profit scan failed:', err);
         elements.finderProgress.classList.add('hidden');
@@ -5942,6 +5971,7 @@ function renderFinderDom() {
     const kickerEl = elements.finderKicker || document.getElementById('finderKicker');
     const authed = window.piEsiAuth && piEsiAuth.isAuthenticated();
     if (!authed) {
+        setFinderRouteStatus('');
         if (kickerEl) { kickerEl.style.display = 'none'; kickerEl.textContent = ''; }
         heroEl.innerHTML = ssoExplainerPanel({
             icon: 'fas fa-location-arrow',
@@ -6057,8 +6087,19 @@ function renderFinderDom() {
                 return '<span class="finder-chip" style="background:' + info.color + '" title="' + escapeHtml(info.name) + '">' + escapeHtml(info.name) + '</span>';
             }).join('');
             const extraChips = group.systems.length > 1 ? ' <span style="font-size:0.62rem;color:var(--muted)">+' + (group.systems.length - 1) + ' system' + (group.systems.length > 2 ? 's' : '') + '</span>' : '';
+            const sending = finderSendingKey === key;
+            const sent = !sending && finderSentKey === key;
+            const sendCls = 'finder-send-btn' + (sending ? ' sending' : '') + (sent ? ' sent' : '');
+            const sendIcon = sending ? 'fa-spinner fa-spin' : (sent ? 'fa-check' : 'fa-paper-plane');
+            const sendLabel = sending ? 'Sending\u2026' : (sent ? 'Sent' : 'Send route');
+            const sendTitle = single
+                ? 'Send the route to ' + primaryEntry.sys.name + ' to your EVE client autopilot'
+                : 'Send a route visiting ' + group.systems.map(e => e.sys.name).join(' \u2192 ') + ' to your EVE client autopilot';
             let cardHtml = '<div class="finder-card' + (single ? ' single' : '') + '" data-key="' + escapeHtml(key) + '"><div class="finder-card-top"><span class="finder-card-title">' + escapeHtml(sysLabel) + '</span><span class="finder-card-badge">' + (single ? 'Full Chain' : 'Full Coverage') + '</span></div>' +
-                '<div class="finder-card-bottom"><span class="finder-card-chips">' + chipsHtml + extraChips + '</span><span class="finder-jumps">' + group.totalJumps + 'j</span></div>';
+                '<div class="finder-card-bottom"><span class="finder-card-chips">' + chipsHtml + extraChips + '</span>' +
+                '<span class="finder-card-side"><span class="finder-jumps">' + group.totalJumps + 'j</span>' +
+                '<button type="button" class="' + sendCls + '" data-send-key="' + escapeHtml(key) + '"' + (sending ? ' disabled' : '') +
+                ' title="' + escapeHtml(sendTitle) + '"><i class="fas ' + sendIcon + '"></i> ' + sendLabel + '</button></span></div>';
             if (expanded) {
                 const lines = [];
                 group.systems.forEach(entry => {
@@ -6070,7 +6111,7 @@ function renderFinderDom() {
             }
             cardHtml += '</div>';
             htmlAccum += cardHtml;
-            cardsMeta.push({ key, sysName: primaryEntry.sys.name });
+            cardsMeta.push({ key, sysName: primaryEntry.sys.name, group });
         });
         gridEl.innerHTML = htmlAccum;
         try {
@@ -6082,6 +6123,14 @@ function renderFinderDom() {
                     f.expandedSpot = (f.expandedSpot === meta.key) ? null : meta.key;
                     renderFinderDom();
                 });
+                const sendBtn = el.querySelector ? el.querySelector('.finder-send-btn') : null;
+                if (sendBtn) {
+                    // Send route sits inside the expandable card: don't toggle it
+                    sendBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        onFinderSendClick(meta.key, meta.group);
+                    });
+                }
                 el.addEventListener('contextmenu', (e) => {
                     e.preventDefault();
                     const url = 'https://evemaps.dotlan.net/system/' + encodeURIComponent(meta.sysName);
@@ -6143,12 +6192,374 @@ function renderFinderDom() {
                         f.activePanel = 'spot';
                         const prof = scan.find(s => s.id === nid);
                         if (prof) f.bestStats = { profit: prof.profit, margin: prof.margin, profitLocal: prof.profitLocal, marginLocal: prof.marginLocal };
+                        saveFinderSnapshot();
                         renderFinderDom();
                     });
                 });
             } catch (e) {}
         }
     }
+}
+
+// ---------- Finder: Send route to EVE client ----------
+// Pushes the card's route (origin -> system, or a tour through every system of
+// a split plan) to the pilot's EVE client autopilot via the shared waypoint
+// proxy used by Gate Check / Rusty Routes.
+const PI_WAYPOINT_PUSH_URL = 'https://api.rustybot.co.uk/api/waypoints/push';
+const PI_WAYPOINT_SCOPE = 'esi-ui.write_waypoint.v1';
+const PI_WAYPOINT_MAX = 500;
+const PI_PENDING_SEND_KEY = 'pi_pending_route_send';
+const PI_FINDER_SNAPSHOT_KEY = 'pi_finder_snapshot';
+const PI_PENDING_SEND_TTL_MS = 10 * 60 * 1000;
+
+let finderSendingKey = null;   // card currently being sent (group key)
+let finderSentKey = null;      // card that just sent successfully
+let finderSentTimer = null;
+let finderResumePromise = null;
+
+function piSessionStore() {
+    try { return (typeof sessionStorage !== 'undefined') ? sessionStorage : null; }
+    catch (e) { return null; }
+}
+
+// Scopes granted to the stored PI login token (decoded from the JWT payload).
+function piLoginScopes() {
+    try {
+        const charId = piEsiAuth.getCurrentCharacter();
+        const token = charId && piEsiAuth.tokens[charId];
+        if (!token || !token.accessToken) return new Set();
+        const payload = piEsiAuth.decodeJWT(token.accessToken);
+        const scp = payload.scp || payload.scope || [];
+        return new Set(Array.isArray(scp) ? scp : String(scp).split(' '));
+    } catch (e) { return new Set(); }
+}
+
+function piHasWaypointScope() {
+    return piLoginScopes().has(PI_WAYPOINT_SCOPE);
+}
+
+function setFinderRouteStatus(message, kind) {
+    if (!elements.finderRouteStatus) elements.finderRouteStatus = document.getElementById('finderRouteStatus');
+    const el = elements.finderRouteStatus;
+    if (!el) return;
+    el.textContent = message || '';
+    el.classList.toggle('hidden', !message);
+    el.classList.toggle('ok', kind === 'ok');
+    el.classList.toggle('error', kind === 'error');
+}
+
+// Shortest gate path between two arbitrary systems (BFS over PI_JUMPS).
+function finderPathBetween(fromId, toId) {
+    if (fromId === toId) return [fromId];
+    if (typeof PI_JUMPS === 'undefined') return [];
+    const prev = new Map([[fromId, null]]);
+    let frontier = [fromId];
+    while (frontier.length) {
+        const next = [];
+        for (const id of frontier) {
+            const neighbors = PI_JUMPS[id] || [];
+            for (const nb of neighbors) {
+                if (prev.has(nb)) continue;
+                prev.set(nb, id);
+                if (nb === toId) {
+                    const path = [toId];
+                    let cur = id;
+                    while (cur !== null && cur !== undefined) {
+                        path.push(cur);
+                        cur = prev.get(cur);
+                    }
+                    return path.reverse();
+                }
+                next.push(nb);
+            }
+        }
+        frontier = next;
+    }
+    return [];
+}
+
+// Route pushed for a Finder card: single-system plans use the gate route shown
+// on the card (origin -> system); split plans chain origin -> A -> B -> ... so
+// the client tours every system in the plan.
+function buildCardRoute(group) {
+    const entries = (group && group.systems) || [];
+    if (!entries.length) return [];
+    const route = (entries[0].route || []).slice();
+    for (let i = 1; i < entries.length; i++) {
+        const to = entries[i].sys.id;
+        const hop = finderPathBetween(entries[i - 1].sys.id, to);
+        const tail = hop.length ? hop.slice(1) : [to];
+        tail.forEach(id => {
+            if (route[route.length - 1] !== id) route.push(id);
+        });
+    }
+    const out = [];
+    route.forEach(id => { if (out[out.length - 1] !== id) out.push(id); });
+    return out;
+}
+
+function postWaypointChunk(accessToken, characterId, systems, clearFirst) {
+    return fetch(PI_WAYPOINT_PUSH_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            access_token: accessToken,
+            character_id: characterId,
+            systems,
+            clear_first: clearFirst
+        })
+    });
+}
+
+// Push system ids to the EVE client autopilot in chunks of 50 (server limit).
+async function pushRouteToClient(routeIds) {
+    const charId = piEsiAuth.getCurrentCharacter();
+    if (!charId) throw new Error('Sign in with EVE SSO first.');
+    if (!Array.isArray(routeIds) || !routeIds.length) throw new Error('This card has no route to send.');
+    if (routeIds.length > PI_WAYPOINT_MAX) throw new Error('Route is too long to send (max ' + PI_WAYPOINT_MAX + ' waypoints).');
+
+    let pushed = 0;
+    for (let i = 0; i < routeIds.length; i += 50) {
+        const chunk = routeIds.slice(i, i + 50);
+        const clearFirst = i === 0;
+        let retried = false;
+        for (;;) {
+            const token = await piEsiAuth.getAccessToken(charId);
+            const res = await postWaypointChunk(token, charId, chunk, clearFirst);
+            const data = await res.json().catch(() => ({}));
+            if (res.ok) {
+                pushed += Number(data.pushed) || chunk.length;
+                break;
+            }
+            const errText = String(data.error || '');
+            // The proxy answers 502 when ESI rejects the access token; rotate it once and retry.
+            if (!retried && res.status !== 429 && /ESI 401/.test(errText)) {
+                retried = true;
+                await piEsiAuth.refreshToken(charId);
+                continue;
+            }
+            if (res.status === 429) throw new Error('Too many route sends \u2014 wait a moment and try again.');
+            throw new Error(errText || ('Waypoint push failed (' + res.status + ')'));
+        }
+    }
+    return pushed;
+}
+
+// ---- Finder session snapshot (survives the SSO round trip / page refresh) ----
+
+function saveFinderSnapshot() {
+    const store = piSessionStore();
+    if (!store) return;
+    const f = AppState.finder;
+    if (!f.originSystemId || !f.bestProductId || !f.spotRows || !f.spotRows.length) return;
+    try {
+        store.setItem(PI_FINDER_SNAPSHOT_KEY, JSON.stringify({
+            originSystemId: f.originSystemId,
+            originSource: f.originSource || 'manual',
+            jumps: getFinderRadius(),
+            maxSystems: getFinderMaxSystems(),
+            secBands: [...activeSecBands()],
+            productId: f.bestProductId,
+            spotProductName: f.spotProductName || '',
+            activePanel: f.activePanel || 'spot',
+            bestStats: f.bestStats || null,
+            localRegionName: f.localRegionName || '',
+            regionId: elements.regionSelect ? elements.regionSelect.value : '',
+            scanResults: (f.scanResults || []).map(r => ({
+                id: r.id, profit: r.profit, margin: r.margin,
+                profitLocal: r.profitLocal, marginLocal: r.marginLocal
+            })),
+            expandedSpot: f.expandedSpot || null
+        }));
+    } catch (e) { /* ignore */ }
+}
+
+function loadFinderSnapshot() {
+    const store = piSessionStore();
+    if (!store) return null;
+    try {
+        const snap = JSON.parse(store.getItem(PI_FINDER_SNAPSHOT_KEY) || 'null');
+        return (snap && typeof snap === 'object') ? snap : null;
+    } catch (e) { return null; }
+}
+
+function clearFinderSnapshot() {
+    const store = piSessionStore();
+    if (!store) return;
+    try { store.removeItem(PI_FINDER_SNAPSHOT_KEY); } catch (e) { /* ignore */ }
+}
+
+// Rebuild the last Finder search locally (no network) after a reload or SSO redirect.
+async function restoreFinderSnapshot() {
+    const snap = loadFinderSnapshot();
+    if (!snap || !snap.originSystemId || !snap.productId) return false;
+    if (!getMaterialById(snap.productId)) return false;
+    const ok = await Promise.all([ensureSystemsLoaded(), ensureJumpsLoaded()]);
+    if (!ok[0] || !ok[1]) return false;
+    if (!PI_SYSTEMS[snap.originSystemId]) return false;
+
+    const f = AppState.finder;
+    if (elements.finderJumps) elements.finderJumps.value = String(snap.jumps || 10);
+    if (elements.finderMaxSystems) elements.finderMaxSystems.value = String(snap.maxSystems || 1);
+    if (elements.finderSecFilter && elements.finderSecFilter.querySelectorAll) {
+        const bands = new Set((snap.secBands && snap.secBands.length) ? snap.secBands : ['high', 'low', 'null']);
+        elements.finderSecFilter.querySelectorAll('.sec-chip').forEach(chip => {
+            chip.classList.toggle('active', bands.has(chip.dataset.sec));
+        });
+        if (elements.finderSecFilter.querySelector && !elements.finderSecFilter.querySelector('.sec-chip.active')) {
+            elements.finderSecFilter.querySelectorAll('.sec-chip').forEach(c => c.classList.add('active'));
+        }
+    }
+    if (elements.regionSelect && snap.regionId) elements.regionSelect.value = snap.regionId;
+    if (elements.finderProduct) elements.finderProduct.value = String(snap.productId);
+
+    setFinderOrigin(snap.originSystemId, snap.originSource || 'manual');
+    f._bfs = finderBFS(snap.originSystemId, getFinderRadius());
+    f.spotRows = buildSpotGroups(snap.productId);
+    f.activePanel = snap.activePanel || 'spot';
+    f.spotProductName = snap.spotProductName || (getMaterialById(snap.productId) || {}).name || String(snap.productId);
+    f.bestProductId = snap.productId;
+    f.bestStats = snap.bestStats || null;
+    f.localRegionName = snap.localRegionName || '';
+    f.scanResults = (snap.scanResults || []).map(r => {
+        const mat = getMaterialById(r.id);
+        return mat ? { id: r.id, mat, profit: r.profit, margin: r.margin, profitLocal: r.profitLocal, marginLocal: r.marginLocal } : null;
+    }).filter(Boolean);
+    f.expandedSpot = snap.expandedSpot || null;
+    return f.spotRows.length > 0;
+}
+
+// ---- Pending "Send route" (survives the EVE SSO redirect) ----
+
+function savePendingRouteSend(payload) {
+    const store = piSessionStore();
+    if (!store) return;
+    try {
+        store.setItem(PI_PENDING_SEND_KEY, JSON.stringify(Object.assign({}, payload, { ts: Date.now() })));
+    } catch (e) { /* ignore */ }
+}
+
+function loadPendingRouteSend() {
+    const store = piSessionStore();
+    if (!store) return null;
+    try {
+        const raw = store.getItem(PI_PENDING_SEND_KEY);
+        if (!raw) return null;
+        const data = JSON.parse(raw);
+        if (!data || !Array.isArray(data.route) || !data.route.length) return null;
+        if (!data.ts || Date.now() - data.ts > PI_PENDING_SEND_TTL_MS) return null;
+        return data;
+    } catch (e) { return null; }
+}
+
+function clearPendingRouteSend() {
+    const store = piSessionStore();
+    if (!store) return;
+    try { store.removeItem(PI_PENDING_SEND_KEY); } catch (e) { /* ignore */ }
+}
+
+function onFinderSendClick(key, group) {
+    const route = buildCardRoute(group);
+    const systems = (group && group.systems) || [];
+    const label = systems.map(s => s.sys.name).join(' \u2192 ');
+    return sendFinderRoute(route, { key, label });
+}
+
+// Send a Finder card's route; handles login/scope re-approval and button state.
+async function sendFinderRoute(routeIds, ctx = {}) {
+    if (!window.piEsiAuth || !piEsiAuth.isAuthenticated()) {
+        setFinderRouteStatus('Sign in with EVE SSO first.', 'error');
+        return false;
+    }
+    if (!Array.isArray(routeIds) || !routeIds.length) {
+        setFinderRouteStatus('No route to send for this card.', 'error');
+        return false;
+    }
+
+    // Logins made before route sending was added lack the waypoint scope:
+    // ask EVE SSO again and auto-send this card's route when we come back.
+    if (!piHasWaypointScope()) {
+        saveFinderSnapshot();
+        savePendingRouteSend({ route: routeIds.slice(), key: ctx.key || null, label: ctx.label || '' });
+        setFinderRouteStatus('Redirecting to EVE SSO to allow sending routes\u2026');
+        try {
+            await piEsiAuth.initiateLogin();
+        } catch (err) {
+            clearPendingRouteSend();
+            setFinderRouteStatus('Could not start EVE login: ' + (err.message || err), 'error');
+            return false;
+        }
+        return false;
+    }
+
+    const rerender = () => {
+        if (AppState.viewMode === 'finder') {
+            try { renderFinderDom(); } catch (e) { /* stub DOM */ }
+        }
+    };
+
+    finderSendingKey = ctx.key || null;
+    finderSentKey = null;
+    if (finderSentTimer) { clearTimeout(finderSentTimer); finderSentTimer = null; }
+    rerender();
+    setFinderRouteStatus('Sending route to your EVE client\u2026');
+
+    try {
+        const pushed = await pushRouteToClient(routeIds);
+        const who = piEsiAuth.getCurrentCharacterName() || 'your EVE client';
+        finderSendingKey = null;
+        finderSentKey = ctx.key || null;
+        rerender();
+        setFinderRouteStatus('Route sent to ' + who + ' (' + pushed + ' waypoint' + (pushed === 1 ? '' : 's') + '). Check your EVE client.', 'ok');
+        if (finderSentKey) {
+            finderSentTimer = setTimeout(() => {
+                finderSentTimer = null;
+                finderSentKey = null;
+                rerender();
+            }, 4000);
+        }
+        return true;
+    } catch (err) {
+        finderSendingKey = null;
+        rerender();
+        // Token refresh can drop a dead character — sync the login UI if so.
+        if (!piEsiAuth.isAuthenticated()) {
+            refreshFinderAuthState();
+            refreshColoniesAuthState();
+        }
+        setFinderRouteStatus('Send failed: ' + (err.message || err), 'error');
+        return false;
+    }
+}
+
+// Runs once on init (after the landing view is set): rebuilds the last Finder
+// search and completes a "Send route" that was waiting on EVE login approval.
+function resumeFinderSession() {
+    if (finderResumePromise) return finderResumePromise;
+    finderResumePromise = (async () => {
+        const authed = !!(window.piEsiAuth && piEsiAuth.isAuthenticated());
+        // A pending send only survives a successful login redirect; if we are
+        // back without a login the attempt was cancelled/failed.
+        if (!authed) { clearPendingRouteSend(); return; }
+
+        if (loadFinderSnapshot()) {
+            try {
+                const restored = await restoreFinderSnapshot();
+                if (restored && AppState.viewMode === 'finder') renderFinderDom();
+            } catch (e) { console.warn('Finder restore failed:', e); }
+        }
+
+        const pending = loadPendingRouteSend();
+        if (!pending) return;
+        if (!piHasWaypointScope()) {
+            clearPendingRouteSend();
+            setFinderRouteStatus('Your EVE login does not include waypoint permission yet \u2014 sign in again to send routes.', 'error');
+            return;
+        }
+        clearPendingRouteSend();
+        await sendFinderRoute(pending.route, { key: pending.key || null, label: pending.label || '' });
+    })();
+    return finderResumePromise;
 }
 
 // Wraps text into lines that fit maxWidth using the current ctx.font.
@@ -6681,6 +7092,7 @@ function setupFinder() {
     if (elements.finderLogout) {
         elements.finderLogout.addEventListener('click', () => {
             piEsiAuth.logout();
+            clearFinderSnapshot();
             AppState.finder.locationAuthNeeded = false;
             AppState.finder.originSystemId = null;
             AppState.finder.originSource = null;

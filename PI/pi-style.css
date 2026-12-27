@@ -1564,6 +1564,30 @@ body {
     color: var(--text);
 }
 
+/* Top-bar character pill — which pilot is signed in through EVE SSO */
+.top-sso-character {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0.35rem 0.6rem;
+    background: rgba(232, 217, 0, 0.08);
+    border: 1px solid rgba(232, 217, 0, 0.35);
+    border-radius: 4px;
+    color: var(--accent);
+    font-size: 0.75rem;
+    font-weight: 600;
+    max-width: 190px;
+    flex-shrink: 0;
+    cursor: default;
+}
+.top-sso-character.hidden { display: none !important; }
+.top-sso-character i { font-size: 0.72rem; flex-shrink: 0; }
+.top-sso-character span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 /* SSO panels — restyled to match the Welcome page card aesthetic */
 #coloniesSsoSection,
 #finderSsoSection {
@@ -2085,6 +2109,53 @@ body {
     flex-shrink: 0;
 }
 .finder-card.single .finder-jumps { color: var(--muted); }
+.finder-card-side {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+.finder-send-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    font-family: inherit;
+    font-size: 0.66rem;
+    font-weight: 700;
+    line-height: 1.35;
+    color: var(--accent);
+    background: rgba(232, 217, 0, 0.07);
+    border: 1px solid rgba(232, 217, 0, 0.35);
+    border-radius: 5px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s, color 0.15s, border-color 0.15s, opacity 0.15s;
+}
+.finder-send-btn:hover:not(:disabled) {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #121212;
+}
+.finder-send-btn:disabled { cursor: default; opacity: 0.85; }
+.finder-send-btn.sending {
+    color: var(--text-secondary);
+    background: transparent;
+    border-color: var(--border-color);
+}
+.finder-send-btn.sent {
+    color: #3fb950;
+    background: rgba(63, 185, 80, 0.12);
+    border-color: rgba(63, 185, 80, 0.55);
+}
+.finder-route-status {
+    margin-top: 6px;
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+}
+.finder-route-status.hidden { display: none !important; }
+.finder-route-status.ok { color: #3fb950; }
+.finder-route-status.error { color: #f87171; }
 .finder-card-route {
     margin-top: 8px;
     padding-top: 8px;

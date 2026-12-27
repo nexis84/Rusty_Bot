@@ -18,7 +18,8 @@ const PI_ESI_CONFIG = {
     scopes: [
         'esi-planets.manage_planets.v1',
         'esi-location.read_location.v1',
-        'esi-skills.read_skills.v1'
+        'esi-skills.read_skills.v1',
+        'esi-ui.write_waypoint.v1'
     ]
 };
 
